@@ -139,6 +139,9 @@ jobs:
         run: |
           echo "stamp=$(date -u +%Y%m%d-%H%M)" >> "$GITHUB_OUTPUT"
           echo "commit=$(git -C src rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # Upstream's publish.yml writes this too; the app stamps it on boot and
+          # Sure's backup tool refuses to run without it.
+          printf '%s\n' "$(date -u +%Y.%-m.%-d)-mybuild.$(date -u +%H%M)" > src/.sure-version
 
       - name: Build and push
         if: steps.changed.outputs.build == 'true'
