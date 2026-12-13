@@ -1,0 +1,2 @@
+# Test list: one branch that merges cleanly, to prove build, publish, and Scarif deploy.
+fix/import-fee-exchange-rate   # PR #6435

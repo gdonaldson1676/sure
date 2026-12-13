@@ -1,0 +1,172 @@
+# Builds Graham's own Sure image: upstream main + the branches in branches.txt.
+# Every 2 days, or by hand from the Actions tab. Skips when nothing changed.
+# Any conflict or failed test stops the run, so no image is published; Scarif
+# only ever sees an image that merged cleanly and passed the unit tests.
+name: My Sure build
+
+on:
+  schedule:
+    - cron: '0 9 */2 * *'   # 09:00 UTC = 1:00 AM PST
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Build even if nothing changed'
+        type: boolean
+        default: false
+      list:
+        description: 'Branch list file to use'
+        type: string
+        default: 'branches.txt'
+
+permissions:
+  contents: write   # record the last built inputs on this branch
+  packages: write   # push the image to ghcr.io
+
+concurrency:
+  group: my-build
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd="pg_isready" --health-interval=10s --health-timeout=5s --health-retries=3
+      redis:
+        image: redis
+        ports:
+          - 6379:6379
+        options: --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=5s --health-retries=3
+
+    steps:
+      - name: Check out the pipeline
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          path: pipeline
+
+      - name: Merge upstream main and my branches
+        id: assemble
+        env:
+          LIST: ${{ inputs.list || 'branches.txt' }}
+        run: |
+          case "$LIST" in *[!A-Za-z0-9._-]*) echo "::error::Bad list name"; exit 1 ;; esac
+          git init -q src && cd src
+          git config user.name "my-build"
+          git config user.email "my-build@users.noreply.github.com"
+          git remote add upstream https://github.com/we-promise/sure.git
+          git remote add fork "https://github.com/${GITHUB_REPOSITORY}.git"
+          if bash ../pipeline/scripts/assemble.sh "../pipeline/$LIST" ../out; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+          { echo "### Inputs"; echo '```'; cat ../out/inputs.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ -s ../out/conflicts.txt ]; then
+            { echo "### Conflicts (nothing built)"; cat ../out/conflicts.txt; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Stop on conflicts
+        if: steps.assemble.outputs.ok != 'true'
+        run: |
+          echo "::error::Merge conflicts; fix them in the PR branch (merge main into it). See the summary."
+          exit 1
+
+      - name: Skip if nothing changed
+        id: changed
+        run: |
+          if [ "${{ inputs.force }}" != "true" ] && cmp -s out/inputs.txt pipeline/state/last-inputs.txt; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing changed since the last build." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install packages
+        if: steps.changed.outputs.build == 'true'
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install --no-install-recommends -y curl libvips postgresql-client libpq-dev
+
+      - name: Set up Ruby
+        if: steps.changed.outputs.build == 'true'
+        uses: ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
+        with:
+          working-directory: src
+          ruby-version: .ruby-version
+          bundler-cache: true
+
+      - name: Unit tests
+        if: steps.changed.outputs.build == 'true'
+        working-directory: src
+        env:
+          PLAID_CLIENT_ID: foo
+          PLAID_SECRET: bar
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432 # pipelock:ignore
+          REDIS_URL: redis://localhost:6379
+          RAILS_ENV: test
+        run: |
+          bin/rails db:create db:schema:load
+          bin/rails test:prepare
+          bin/rails test
+
+      - name: Set up Docker Buildx
+        if: steps.changed.outputs.build == 'true'
+        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
+
+      - name: Log in to ghcr.io
+        if: steps.changed.outputs.build == 'true'
+        uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Name the image
+        if: steps.changed.outputs.build == 'true'
+        id: tag
+        run: |
+          echo "stamp=$(date -u +%Y%m%d-%H%M)" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git -C src rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push
+        if: steps.changed.outputs.build == 'true'
+        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f # v7.1.0
+        with:
+          context: src
+          platforms: linux/amd64
+          push: true
+          build-args: BUILD_COMMIT_SHA=${{ steps.tag.outputs.commit }}
+          tags: |
+            ${{ env.IMAGE }}:my-build
+            ${{ env.IMAGE }}:build-${{ steps.tag.outputs.stamp }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.tag.outputs.commit }}
+          cache-from: type=registry,ref=${{ env.IMAGE }}:cache-my-build
+          cache-to: type=registry,ref=${{ env.IMAGE }}:cache-my-build,mode=max
+
+      - name: Record what was built
+        if: steps.changed.outputs.build == 'true'
+        run: |
+          mkdir -p pipeline/state
+          cp out/inputs.txt pipeline/state/last-inputs.txt
+          echo "build-${{ steps.tag.outputs.stamp }}" > pipeline/state/last-tag.txt
+          cd pipeline
+          git config user.name "my-build"
+          git config user.email "my-build@users.noreply.github.com"
+          git add state
+          git commit -q -m "Record build-${{ steps.tag.outputs.stamp }}"
+          git push -q
+          echo "Published ${IMAGE}:build-${{ steps.tag.outputs.stamp }}" >> "$GITHUB_STEP_SUMMARY"

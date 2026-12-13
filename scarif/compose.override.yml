@@ -1,0 +1,29 @@
+# Scarif changes on top of compose.yml (a copy of Sure's compose.example.yml).
+# My own image, and every piece of data in this folder, so one ZFS snapshot of
+# HDDs/Applications/sure captures the database, uploads, .env, and backups together.
+# Compose merges volumes by their path inside the container, so these replace
+# the named volumes in compose.yml.
+x-my-image: &my_image ${SURE_IMAGE:?Set SURE_IMAGE in .env}
+
+services:
+  web:
+    image: *my_image
+    volumes:
+      - ./storage:/rails/storage
+  worker:
+    image: *my_image
+    volumes:
+      - ./storage:/rails/storage
+  backup:
+    image: *my_image
+    volumes:
+      - ./storage:/rails/storage
+  db-version-check:
+    volumes:
+      - ./postgres:/pgdata:ro
+  db:
+    volumes:
+      - ./postgres:/var/lib/postgresql
+  redis:
+    volumes:
+      - ./redis:/data
