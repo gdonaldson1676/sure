@@ -14,12 +14,14 @@ SRC=$(cd "$(dirname "$0")" && pwd)
 # data/ and postgres_data/ are old, unused child datasets from an Aug 1 attempt; left alone.
 sudo mkdir -p "$APP"/{storage,postgres,redis,backups} "$STATE"
 sudo chown 1000:1000 "$APP/storage"           # the Sure image runs as 1000:1000
+sudo chown 999:999 "$APP/postgres"            # Postgres runs as 999 (see compose.override.yml)
 sudo chown truenas_admin:root "$STATE"
 sudo install -m 644 "$SRC/compose.yml" "$SRC/compose.override.yml" "$APP/"
 sudo install -m 750 -o truenas_admin -g root "$SRC/sure-update.sh" "$STATE/"
 # Reuse the app watchdog's Home Assistant webhook for alerts; copied on the box, never printed.
 if [ ! -f "$STATE/ha-webhook" ]; then
   (umask 077; sudo sed -n 's/^HA_WEBHOOK="\(.*\)"$/\1/p' /mnt/HDDs/Applications/app-watchdog/app-watchdog.sh > "$STATE/ha-webhook")
+  chmod 600 "$STATE/ha-webhook"
 fi
 
 sudo docker pull -q "$IMAGE" >/dev/null
