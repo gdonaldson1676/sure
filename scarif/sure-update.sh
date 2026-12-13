@@ -33,8 +33,9 @@ notify() {  # $1=title $2=message
 }
 dc() { sudo docker compose "$@"; }   # run from $APP: picks up compose.yml + compose.override.yml
 running_image() { sudo grep -m1 '^SURE_IMAGE=' "$APP/.env" | cut -d= -f2-; }
-migrations_of() {  # $1=image -> "sha256  file" lines, sorted
-  sudo docker run --rm --entrypoint sh "$1" -c 'cd db/migrate && sha256sum *.rb' | LC_ALL=C sort
+migrations_of() {  # $1=image -> "file sha256" lines, sorted by file name
+  sudo docker run --rm --entrypoint sh "$1" -c 'cd db/migrate && sha256sum *.rb' \
+    | awk '{print $2, $1}' | LC_ALL=C sort
 }
 
 cd "$APP" || exit 1
@@ -59,11 +60,11 @@ log "new image $new (running $cur)"
 
 # 2. Migration check
 migrations_of "$new" > "$STATE/new-migrations.sha256" || { log "could not read migrations"; exit 0; }
-changed=$(LC_ALL=C comm -23 "$APPLIED" "$STATE/new-migrations.sha256" | awk '{print $2}')
+changed=$(LC_ALL=C comm -23 "$APPLIED" "$STATE/new-migrations.sha256" | awk '{print $1}' | xargs)
 if [ -n "$changed" ]; then
   echo "$new" > "$STATE/blocked"
   log "BLOCKED: applied migrations edited or removed: $changed"
-  notify "Sure update blocked" "A migration your database already ran was changed or removed: $(echo $changed). Nothing was updated. Ask Claude to write a fix."
+  notify "Sure update blocked" "A migration your database already ran was changed or removed: $changed. Nothing was updated. Ask Claude to write a fix."
   exit 0
 fi
 

@@ -47,5 +47,5 @@ sudo docker compose config -q
 sudo docker compose up -d
 for _ in $(seq 60); do sleep 10; curl -fsS -m 5 http://127.0.0.1:8095/up >/dev/null 2>&1 && break; done
 curl -fsS -m 5 http://127.0.0.1:8095/up >/dev/null && echo "Sure is up on :8095"
-sudo docker run --rm --entrypoint sh "$digest" -c 'cd db/migrate && sha256sum *.rb' | LC_ALL=C sort > "$STATE/applied-migrations.sha256"
+sudo docker run --rm --entrypoint sh "$digest" -c 'cd db/migrate && sha256sum *.rb' | awk '{print $2, $1}' | LC_ALL=C sort > "$STATE/applied-migrations.sha256"
 echo "Recorded $(wc -l < "$STATE/applied-migrations.sha256") applied migrations."
