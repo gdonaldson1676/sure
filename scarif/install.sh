@@ -11,12 +11,7 @@ SRC=$(cd "$(dirname "$0")" && pwd)
 
 [ -f "$APP/.env" ] && { echo "$APP/.env already exists; not touching it."; exit 1; }
 
-# The old, empty Aug 1 attempt (data/, postgres_data/): set aside, not deleted.
-if [ -d "$APP/postgres_data" ] || [ -d "$APP/data" ]; then
-  sudo mkdir -p "$APP/old-2026-08-01"
-  for d in data postgres_data; do [ -d "$APP/$d" ] && sudo mv "$APP/$d" "$APP/old-2026-08-01/"; done
-fi
-
+# data/ and postgres_data/ are old, unused child datasets from an Aug 1 attempt; left alone.
 sudo mkdir -p "$APP"/{storage,postgres,redis,backups} "$STATE"
 sudo chown 1000:1000 "$APP/storage"           # the Sure image runs as 1000:1000
 sudo chown truenas_admin:root "$STATE"
