@@ -184,7 +184,7 @@ class Trade < ApplicationRecord
 
   class << self
     def build_name(type, qty, ticker)
-      prefix = { "buy" => "Buy", "vest" => VEST_LABEL }.fetch(type, "Sell")
+      prefix = { "buy" => "Buy", "vest" => VEST_LABEL, "espp" => ESPP_LABEL }.fetch(type, "Sell")
       "#{prefix} #{qty.to_d.abs} shares of #{ticker}"
     end
   end

@@ -1,0 +1,9 @@
+---
+en:
+  espp_purchases:
+    form:
+      investment_account_required: ESPP purchases can only be added to an investment account
+      security_required: A ticker is required for an ESPP purchase
+      market_below_price: The market price on the purchase date can't be less than the price paid
+      offering_after_purchase: The offering start can't be after the purchase date
+      too_large: A number is too large to record

@@ -1,0 +1,152 @@
+# Records an employee stock purchase plan purchase, entered on one form, as one
+# trade: the shares bought at the price the plan charged, paid from the
+# account's cash, which holds the payroll contributions saved for it. The lot
+# costs that price; the discount is a gain on the shares until they are sold,
+# when it is taxed (IRS Publication 525), so no income is recorded here.
+#
+# The trade keeps the offering (grant) date and the market prices on that date
+# and on the purchase date, which decide how a later sale is taxed, and is
+# labelled ESPP, so it changes only on this form.
+class Trade::EsppForm
+  include ActiveModel::Model
+
+  attr_accessor :account, :entry, :date, :ticker, :manual_ticker, :qty, :price,
+                :offering_date, :offering_price, :market_price
+
+  validates :date, :offering_date, presence: true
+  validates :qty, :price, :offering_price, :market_price, numericality: { greater_than: 0 }
+  validate :account_holds_investments
+  validate :security_present, unless: :entry
+  validate :market_price_at_least_price
+  validate :offering_not_after_purchase
+  validate :values_fit_columns
+
+  # The form for a purchase already recorded, filled in from its trade.
+  def self.from_entry(entry)
+    trade = entry.trade
+    new(entry: entry, account: entry.account, date: entry.date, qty: trade.qty, price: trade.price,
+        offering_date: trade.espp_offering_date, offering_price: trade.espp_offering_price,
+        market_price: trade.espp_market_price)
+  end
+
+  def purchase_date = cast_date(date)
+  def offering_start = cast_date(offering_date)
+
+  def total_paid
+    stored(number(qty) * number(price))
+  end
+
+  def discount_per_share
+    number(market_price) - number(price)
+  end
+
+  def discount_total
+    stored(number(qty) * discount_per_share)
+  end
+
+  def first_qualifying_sale_on
+    return unless purchase_date && offering_start
+
+    Trade.espp_first_qualifying_sale_on(offering_date: offering_start, purchase_date: purchase_date)
+  end
+
+  # The account's cash on the purchase date before this purchase, from its
+  # synced balances: the payroll contributions saved for it. A saved purchase
+  # is already in that day's cash, so it is added back. Nil before the account
+  # has a balance on or before that date.
+  def cash_before
+    return unless account && purchase_date
+
+    cash = account.balances.where(currency: account.currency).where(date: ..purchase_date)
+                  .order(date: :desc).pick(:end_cash_balance)
+    return if cash.nil?
+
+    own = entry&.persisted? && entry.date_in_database <= purchase_date ? entry.amount_in_database : 0
+    cash + own
+  end
+
+  def cash_after
+    cash_before&.-(total_paid)
+  end
+
+  def save
+    return false unless valid?
+
+    Entry.transaction do
+      entry&.lock!
+      purchase = entry || account.entries.new(entryable: Trade.new(security: security))
+      purchase.assign_attributes(name: Trade.build_name("espp", number(qty), purchase.trade.security.ticker),
+                                 date: purchase_date, amount: total_paid, currency: account.currency)
+      purchase.trade.assign_attributes(
+        qty: number(qty), price: number(price), fee: 0, currency: account.currency, investment_activity_label: Trade::ESPP_LABEL,
+        espp_offering_date: offering_start, espp_offering_price: number(offering_price), espp_market_price: number(market_price)
+      )
+      purchase.vest_write = true
+      purchase.save!
+      purchase.lock_saved_attributes!
+      purchase.mark_user_modified!
+      @entry = purchase
+    end
+
+    account.sync_later
+    EntryScheduledSyncJob.schedule_for(@entry)
+    true
+  rescue ActiveRecord::RecordInvalid => e
+    errors.add(:base, e.record.errors.full_messages.to_sentence)
+    false
+  end
+
+  private
+    def security
+      return @security if defined?(@security)
+
+      @security = Security::Resolver.from_form(ticker: ticker, manual_ticker: manual_ticker)
+    end
+
+    # BigDecimal, so "1.87oops" isn't read as 1.87; blank or unreadable is 0,
+    # which the numericality checks refuse.
+    def number(value)
+      return value.to_d if value.is_a?(Numeric)
+
+      BigDecimal(value.to_s.strip, exception: false) || 0.to_d
+    end
+
+    def cast_date(value)
+      ActiveModel::Type::Date.new.cast(value)
+    end
+
+    def stored(amount)
+      amount.round(Entry.columns_hash["amount"].scale)
+    end
+
+    def account_holds_investments
+      errors.add(:base, I18n.t("espp_purchases.form.investment_account_required")) unless account&.investment?
+    end
+
+    def security_present
+      errors.add(:base, I18n.t("espp_purchases.form.security_required")) unless security
+    end
+
+    def market_price_at_least_price
+      return unless number(market_price).positive? && number(price).positive?
+
+      errors.add(:market_price, I18n.t("espp_purchases.form.market_below_price")) if number(market_price) < number(price)
+    end
+
+    def offering_not_after_purchase
+      return unless offering_start && purchase_date
+
+      errors.add(:offering_date, I18n.t("espp_purchases.form.offering_after_purchase")) if offering_start > purchase_date
+    end
+
+    def values_fit_columns
+      trade_values = { qty: qty, price: price, espp_offering_price: offering_price, espp_market_price: market_price }
+      fits = trade_values.all? { |column, value| fits?(Trade, column, number(value)) } && fits?(Entry, :amount, total_paid)
+      errors.add(:base, I18n.t("espp_purchases.form.too_large")) unless fits
+    end
+
+    def fits?(model, column, value)
+      column = model.columns_hash[column.to_s]
+      value.abs < BigDecimal(10)**(column.precision - column.scale)
+    end
+end
