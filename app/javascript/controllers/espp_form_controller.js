@@ -57,9 +57,7 @@ export default class extends Controller {
         const response = await fetch(`${this.cashUrlValue}?${params}`, {
           headers: { Accept: "application/json" },
         });
-        const cash = response.ok
-          ? (await response.json()).cash_before
-          : null;
+        const cash = response.ok ? (await response.json()).cash_before : null;
         // A later lookup wins.
         if (lookup !== this.lookup) return;
         this.cashBefore = cash == null ? null : Number.parseFloat(cash);
