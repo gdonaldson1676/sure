@@ -74,7 +74,8 @@ class Portfolio::FlowClassifier
   # records it, as InvestmentStatement::Totals already assumes.
   #
   # "Vest" is internal for the same reason: the pay that bought the shares is
-  # its own Contribution entry (Trade::VestForm).
+  # its own Contribution entry (Trade::VestForm). "ESPP" is a purchase with the
+  # account's own cash, like Buy.
   LABEL_RULES = {
     "Dividend" => :income,
     "Interest" => :income,
@@ -86,6 +87,7 @@ class Portfolio::FlowClassifier
     "Sweep Out" => :internal,
     "Exchange" => :internal,
     "Vest" => :internal,
+    "ESPP" => :internal,
     "Contribution" => :external,
     "Withdrawal" => :external,
     "Transfer" => :transfer,

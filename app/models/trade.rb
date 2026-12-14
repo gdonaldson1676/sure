@@ -15,8 +15,13 @@ class Trade < ApplicationRecord
   # is the only way to set it, so it is in no label menu.
   VEST_LABEL = "Vest".freeze
 
-  # The labels a transaction can have, and Vest.
-  ACTIVITY_LABELS = (Transaction::ACTIVITY_LABELS + [ VEST_LABEL ]).freeze
+  # Shares bought through an employee stock purchase plan, at the price the
+  # plan charged. Trade::EsppForm is the only way to set it, and keeps the
+  # offering date and market prices that decide how a later sale is taxed.
+  ESPP_LABEL = "ESPP".freeze
+
+  # The labels a transaction can have, Vest, and ESPP.
+  ACTIVITY_LABELS = (Transaction::ACTIVITY_LABELS + [ VEST_LABEL, ESPP_LABEL ]).freeze
 
   # The labels that mean the asset went somewhere else you own rather than
   # being bought or sold.
@@ -49,6 +54,7 @@ class Trade < ApplicationRecord
   # the account, so they are not in qty; only a vest has them.
   validates :units_withheld, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
   validates :units_withheld, absence: true, unless: :vest?
+  validates :espp_offering_date, :espp_offering_price, :espp_market_price, absence: true, unless: :espp?
   validates :price, :currency, presence: true
   validates :investment_activity_label, inclusion: { in: ACTIVITY_LABELS }, allow_nil: true
 
@@ -119,6 +125,24 @@ class Trade < ApplicationRecord
 
   def vest?
     investment_activity_label == VEST_LABEL
+  end
+
+  def espp?
+    investment_activity_label == ESPP_LABEL
+  end
+
+  # The first day a sale is a qualifying disposition: the day after the later
+  # of two years from the offering and one year from the purchase (IRS
+  # Publication 525, "Holding period requirement"). Shown, never used in a
+  # total.
+  def self.espp_first_qualifying_sale_on(offering_date:, purchase_date:)
+    [ offering_date.advance(years: 2), purchase_date.advance(years: 1) ].max + 1
+  end
+
+  def espp_first_qualifying_sale_on
+    return unless espp? && espp_offering_date && entry&.date
+
+    self.class.espp_first_qualifying_sale_on(offering_date: espp_offering_date, purchase_date: entry.date)
   end
 
   # A vest whose taxes the vest form worked out from its shares, rather than

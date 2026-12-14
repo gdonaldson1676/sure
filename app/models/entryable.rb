@@ -8,8 +8,10 @@ module Entryable
   end
 
   # A vest's trade columns and its parts' labels, which Trade::VestForm
-  # writes with the vest (Entry#vest_write).
-  VEST_ATTRIBUTES = %w[qty price fee currency security_id lot_source_entry_id units_withheld investment_activity_label kind].freeze
+  # writes with the vest, and an ESPP purchase's, which Trade::EsppForm writes
+  # (both through Entry#vest_write).
+  VEST_ATTRIBUTES = %w[qty price fee currency security_id lot_source_entry_id units_withheld investment_activity_label kind
+                       espp_offering_date espp_offering_price espp_market_price].freeze
 
   included do
     include Enrichable
@@ -38,7 +40,8 @@ module Entryable
   end
 
   private
-    # Also refuses turning an entry into a vest, or a vest into something else.
+    # Also refuses turning an entry into a vest or an ESPP purchase, or either
+    # into something else.
     # A vest is only ever trades and transactions; a valuation's kind is its own.
     def vest_attributes_written_together
       return unless is_a?(Transaction) || is_a?(Trade)
@@ -47,7 +50,7 @@ module Entryable
       return if changed_attributes.empty? || entry.nil? || entry.vest_write
 
       labels = [ investment_activity_label_was, investment_activity_label ]
-      return unless entry.vest_entry_id_was.present? || labels.include?(Trade::VEST_LABEL)
+      return unless entry.vest_entry_id_was.present? || labels.intersect?([ Trade::VEST_LABEL, Trade::ESPP_LABEL ])
 
       changed_attributes.each { |attribute| errors.add(attribute, :changes_only_with_vest) }
     end

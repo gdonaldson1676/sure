@@ -779,4 +779,46 @@ class TradeTest < ActiveSupport::TestCase
       trade.investment_activity_label = "Sweep In"
       assert_equal "Sweep In", trade.label_for_side(sell: true)
     end
+
+  test "the first ESPP qualifying sale is the day after the later of two years from the offering and one year from the purchase" do
+    assert_equal Date.new(2026, 10, 2), Trade.espp_first_qualifying_sale_on(offering_date: Date.new(2024, 10, 1), purchase_date: Date.new(2025, 3, 31))
+    assert_equal Date.new(2026, 10, 1), Trade.espp_first_qualifying_sale_on(offering_date: Date.new(2024, 1, 1), purchase_date: Date.new(2025, 9, 30))
+  end
+
+  test "a Feb 29 ESPP date counts its anniversary from Feb 28" do
+    assert_equal Date.new(2026, 3, 1), Trade.espp_first_qualifying_sale_on(offering_date: Date.new(2024, 2, 29), purchase_date: Date.new(2024, 8, 30))
+  end
+
+  test "ESPP fields are allowed only on an ESPP trade" do
+    buy = Trade.new(security: securities(:aapl), qty: 1, price: 1, currency: "USD", investment_activity_label: "Buy", espp_market_price: 2)
+    assert_not buy.valid?
+    assert buy.errors.added?(:espp_market_price, :present)
+
+    espp = Trade.new(security: securities(:aapl), qty: 1, price: 1.87, currency: "USD", investment_activity_label: Trade::ESPP_LABEL,
+                     espp_offering_date: Date.new(2024, 10, 1), espp_offering_price: 1.95, espp_market_price: 2.2)
+    assert espp.valid?, espp.errors.full_messages.to_sentence
+    assert espp.espp?
+    assert_equal Date.new(2026, 10, 2), espp.tap { |t| t.entry = Entry.new(date: Date.new(2025, 3, 31)) }.espp_first_qualifying_sale_on
+  end
+
+  test "an ESPP trade's shares, price, label and ESPP fields change only through its form" do
+    entry = accounts(:investment).entries.create!(
+      name: "ESPP", date: Date.new(2025, 3, 31), amount: 187, currency: "USD",
+      entryable: Trade.new(security: securities(:aapl), qty: 100, price: 1.87, currency: "USD", investment_activity_label: Trade::ESPP_LABEL,
+                           espp_offering_date: Date.new(2024, 10, 1), espp_offering_price: 1.95, espp_market_price: 2.2)
+    )
+    trade = entry.trade.reload
+
+    assert_not trade.update(price: 2)
+    assert_includes trade.errors[:price], I18n.t("activerecord.errors.messages.changes_only_with_vest")
+    trade.reload
+    assert_not trade.update(investment_activity_label: "Buy")
+    trade.reload
+    assert_not trade.update(espp_market_price: 3)
+
+    trade.reload
+    trade.entry.vest_write = true
+    assert trade.update(price: 2)
+  end
+
 end
