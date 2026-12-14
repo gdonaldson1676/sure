@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_14_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -3024,6 +3024,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   create_table "trades", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "currency"
+    t.decimal "espp_market_price", precision: 19, scale: 10
+    t.date "espp_offering_date"
+    t.decimal "espp_offering_price", precision: 19, scale: 10
     t.jsonb "extra", default: {}, null: false
     t.decimal "fee", precision: 19, scale: 4, default: "0.0", null: false
     t.string "investment_activity_label"

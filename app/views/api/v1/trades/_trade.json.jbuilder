@@ -16,6 +16,9 @@ json.investment_activity_label trade.investment_activity_label
 # string; they never reached the account, so they are not in qty. Null on
 # every other trade.
 json.units_withheld trade.units_withheld&.to_s("F")
+json.espp_offering_date trade.espp_offering_date
+json.espp_offering_price trade.espp_offering_price&.to_s("F")
+json.espp_market_price trade.espp_market_price&.to_s("F")
 # The fee charged on the trade, formatted like price, and as an unrounded,
 # locale-independent decimal string (the stored value).
 json.fee trade.fee_money.format

@@ -607,6 +607,9 @@ Rails.application.routes.draw do
   resources :vests, only: %i[show new create update destroy] do
     get :close, on: :collection
   end
+  resources :espp_purchases, only: %i[show new create update destroy] do
+    get :cash, on: :collection
+  end
   resources :trades, only: %i[show new create update destroy] do
     member do
       post :unlock

@@ -1,0 +1,81 @@
+<%# locals: (form_model:, editable: true) %>
+
+<% url = form_model.persisted? ? espp_purchase_path(form_model.entry) : espp_purchases_path(account_id: form_model.account.id) %>
+<% currency = form_model.currency %>
+
+<%# A new purchase also looks the purchase-day close up for its market price. %>
+<% form_data = {
+     controller: "espp-form", action: "input->espp-form#refresh change->espp-form#refresh change->espp-form#refreshCash",
+     espp_form_currency_value: currency, espp_form_cash_url_value: cash_espp_purchases_path,
+     espp_form_account_id_value: form_model.account.id, espp_form_entry_id_value: form_model.entry&.id
+   }
+   unless form_model.persisted?
+     form_data = form_data.merge(
+       controller: "espp-form vest-price",
+       action: "#{form_data[:action]} change->vest-price#refresh hw-combobox:selection->vest-price#refresh",
+       vest_price_scope_value: "espp_purchase", vest_price_url_value: close_vests_path, vest_price_account_id_value: form_model.account.id,
+       vest_price_found_text_value: t("espp_purchases.form.market_price_found"), vest_price_missing_text_value: t("espp_purchases.form.market_price_missing")
+     )
+   end %>
+<%= styled_form_with model: form_model, scope: :espp_purchase, url: url, method: form_model.persisted? ? :patch : :post, data: form_data do |form| %>
+  <%# A user who can see the purchase but not change it gets the fields read-only and no Save. %>
+  <fieldset class="space-y-4" <%= "disabled" unless editable %>>
+    <% if form_model.errors.any? %>
+      <%= render "shared/form_errors", model: form_model %>
+    <% end %>
+
+    <div class="space-y-2">
+      <% if form_model.persisted? %>
+        <p class="text-sm text-secondary"><%= form_model.entry.trade.security.ticker %></p>
+      <% elsif Security.providers.any? %>
+        <div class="form-field combobox">
+          <%= form.combobox :ticker,
+                            securities_path(country_code: Current.family.country),
+                            name_when_new: "espp_purchase[manual_ticker]",
+                            label: t("espp_purchases.form.ticker"),
+                            placeholder: t("trades.form.ticker_placeholder"),
+                            required: true %>
+        </div>
+      <% else %>
+        <%= form.text_field :manual_ticker, label: t("espp_purchases.form.ticker"), placeholder: t("trades.form.ticker_placeholder"), required: true %>
+      <% end %>
+
+      <%= form.date_field :date, label: t("espp_purchases.form.date"), required: true %>
+      <%= form.number_field :qty, label: t("espp_purchases.form.qty"), placeholder: "100", min: 0.000000000000000001, step: "any", required: true %>
+      <%= form.money_field :price, label: t("espp_purchases.form.price"), step: "any", precision: 10, required: true, default_currency: currency, hide_currency: true %>
+      <%= form.money_field :market_price, label: t("espp_purchases.form.market_price"),
+                           step: "any", precision: 10, required: true, default_currency: currency, hide_currency: true,
+                           amount_data: ({ vest_price_target: "price", action: "input->vest-price#typed" } unless form_model.persisted?) %>
+      <% unless form_model.persisted? %>
+        <p class="text-xs text-secondary" data-vest-price-target="hint" hidden></p>
+      <% end %>
+      <%= form.date_field :offering_date, label: t("espp_purchases.form.offering_date"), required: true %>
+      <%= form.money_field :offering_price, label: t("espp_purchases.form.offering_price"), step: "any", precision: 10, required: true,
+                           default_currency: currency, hide_currency: true %>
+    </div>
+
+    <%# Worked out again as the fields change; the figures shown before that are the saved purchase's. %>
+    <% shown = form_model.persisted? && form_model.errors.none? %>
+    <dl class="text-sm space-y-1">
+      <% { total_paid: form_model.total_paid, discount_per_share: form_model.discount_per_share, discount_total: form_model.discount_total }.each do |key, value| %>
+        <div class="flex justify-between">
+          <dt class="text-secondary"><%= t("espp_purchases.form.#{key}") %></dt>
+          <dd class="text-primary privacy-sensitive" data-espp-form-target="<%= key.to_s.camelize(:lower) %>"><%= format_money(Money.new(value, currency)) if shown %></dd>
+        </div>
+      <% end %>
+      <div class="flex justify-between">
+        <dt class="text-secondary"><%= t("espp_purchases.form.first_qualifying_sale_on") %></dt>
+        <dd class="text-primary" data-espp-form-target="firstQualifyingSaleOn"><%= l(form_model.first_qualifying_sale_on) if shown %></dd>
+      </div>
+      <div class="flex justify-between">
+        <dt class="text-secondary"><%= t("espp_purchases.form.cash_after") %></dt>
+        <dd class="text-primary privacy-sensitive" data-espp-form-target="cashAfter"><%= format_money(Money.new(form_model.cash_after, currency)) if shown && form_model.cash_after %></dd>
+      </div>
+    </dl>
+    <p class="text-xs text-secondary"><%= t("espp_purchases.form.cash_after_hint") %></p>
+
+    <% if editable %>
+      <%= form.submit t(form_model.persisted? ? "espp_purchases.form.save" : "espp_purchases.form.create") %>
+    <% end %>
+  </fieldset>
+<% end %>

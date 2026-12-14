@@ -9,10 +9,13 @@ module EntryableResource
     helper_method :can_edit_entry?, :can_annotate_entry?
   end
 
-  # A vest's shares, income and taxes are edited together on its own screen.
+  # A vest's shares, income and taxes are edited together on its own screen,
+  # and an ESPP purchase's prices and dates on its own.
   def show
     vest = @entry.vest
-    redirect_to vest_path(vest) if vest
+    return redirect_to vest_path(vest) if vest
+
+    redirect_to espp_purchase_path(@entry) if @entry.trade? && @entry.trade.espp?
   end
 
   def new

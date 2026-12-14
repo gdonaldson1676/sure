@@ -57,6 +57,7 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
       "Sweep Out" => "Sweep Out",
       "Transfer" => "Überweisung",
       "Vest" => "Vesting",
+      "ESPP" => "ESPP",
       "Withdrawal" => "Entnahme"
     }
 
@@ -67,8 +68,9 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
 
       assert_equal translation,
                    I18n.t("trades.header.#{key}", locale: :de, fallback: false, default: nil)
-      # A vest opens its own screen, not this header (VestsControllerTest).
-      next if activity_label == Trade::VEST_LABEL
+      # A vest and an ESPP purchase open their own screens, not this header
+      # (VestsControllerTest, EsppPurchasesControllerTest).
+      next if activity_label.in?([ Trade::VEST_LABEL, Trade::ESPP_LABEL ])
 
       @entry.trade.update!(investment_activity_label: activity_label)
 

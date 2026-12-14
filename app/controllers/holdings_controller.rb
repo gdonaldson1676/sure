@@ -14,7 +14,7 @@ class HoldingsController < ApplicationController
 
   def show
     @last_price_updated = @holding.security.prices.maximum(:updated_at)
-    @lots = @holding.open_lots.to_a
+    @lots = @holding.open_lots.includes(source_entry: :entryable).to_a
     # The lots partial gates its edit affordances on these, as
     # HoldingLotsController refuses the writes: a read-only share edits
     # nothing, and under a provider's cost a lot's manual cost can only be

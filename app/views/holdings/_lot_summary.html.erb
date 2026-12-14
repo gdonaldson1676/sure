@@ -4,6 +4,11 @@
   <%= lot.opening? ? t("holdings.lots.opening") : l(lot.acquired_on, format: :long) %>
   &middot;
   <span class="privacy-sensitive"><%= t("holdings.holding.shares", qty: format_quantity(lot.qty, exact: true)) %></span>
+  <% qualifies_on = lot.source_entry&.entryable.try(:espp_first_qualifying_sale_on) %>
+  <% if qualifies_on %>
+    &middot;
+    <span data-lot-tag><%= qualifies_on > Date.current ? t("holdings.lots.espp_qualifies_on", date: l(qualifies_on, format: :long)) : t("holdings.lots.espp_qualifying") %></span>
+  <% end %>
 </span>
 <span class="text-primary flex items-center gap-1">
   <span class="privacy-sensitive">
