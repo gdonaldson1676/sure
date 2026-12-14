@@ -809,6 +809,12 @@ class Entry < ApplicationRecord
     trade? && entryable.vest?
   end
 
+  # A trade written only on its own form: a vest's (Trade::VestForm) or an
+  # ESPP purchase's (Trade::EsppForm).
+  def form_locked_trade?
+    trade? && (entryable.vest? || entryable.espp?)
+  end
+
   def split_child?
     parent_entry_id.present?
   end
@@ -1069,7 +1075,7 @@ class Entry < ApplicationRecord
           # Update standard attributes
           if bulk_attributes.present?
             attrs = bulk_attributes.dup
-            vest_aggregate = entry.vest_entry_id? || entry.vest_trade?
+            vest_aggregate = entry.vest_entry_id? || entry.form_locked_trade?
             attrs.delete(:date) if entry.split_child? || vest_aggregate
             attrs.delete(:excluded) if vest_aggregate
             attrs.delete(:entryable_attributes) unless entry.transaction?
@@ -1206,12 +1212,15 @@ class Entry < ApplicationRecord
     VEST_ENTRY_ATTRIBUTES = %w[account_id amount currency date excluded].freeze
 
     # A vest's shares, income, and taxes change only together, through
-    # Trade::VestForm. Entryable checks the trade's and transactions' own
-    # columns, which can be saved without the entry.
+    # Trade::VestForm, and an ESPP purchase only through Trade::EsppForm.
+    # Entryable checks the trade's and transactions' own columns, which can be
+    # saved without the entry.
     def vest_written_together
       return if vest_write
-      return unless vest_entry_id_was.present? || vest_trade?
+      return unless vest_entry_id_was.present? || form_locked_trade?
       return if (changed & VEST_ENTRY_ATTRIBUTES).none?
+
+      return errors.add(:base, :espp_edited_on_its_screen) if trade? && entryable.espp?
 
       errors.add(:base, new_record? ? :vest_recorded_on_its_screen : :vest_part_edited_with_vest)
     end

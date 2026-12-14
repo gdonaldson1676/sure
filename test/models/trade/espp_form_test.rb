@@ -93,6 +93,19 @@ class Trade::EsppFormTest < ActiveSupport::TestCase
     assert_equal @account.currency, form.entry.trade.currency
   end
 
+  test "a purchase's date and amount change only through its form" do
+    form = espp_form
+    assert form.save
+    entry = form.entry.reload
+
+    assert_not entry.update(date: Date.new(2025, 4, 1))
+    assert_includes entry.errors[:base], I18n.t("activerecord.errors.models.entry.attributes.base.espp_edited_on_its_screen")
+    assert_not entry.reload.update(amount: 200)
+
+    Entry.where(id: entry.id).bulk_update!({ date: Date.new(2025, 4, 1) })
+    assert_equal Date.new(2025, 3, 31), entry.reload.date
+  end
+
   private
     def espp_form(**attrs)
       Trade::EsppForm.new(**{

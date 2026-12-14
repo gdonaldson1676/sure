@@ -90,6 +90,13 @@ class EsppPurchasesControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "the trade screen can't move a purchase's date" do
+    purchase = create_purchase
+
+    patch trade_url(purchase), params: { entry: { date: "2025-04-01" } }
+    assert_equal Date.new(2025, 3, 31), purchase.reload.date
+  end
+
   test "a trade that is not an ESPP purchase has no ESPP screen" do
     get espp_purchase_url(entries(:trade))
 
