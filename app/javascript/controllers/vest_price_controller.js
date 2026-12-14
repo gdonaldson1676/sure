@@ -5,7 +5,7 @@ import { Controller } from "@hotwired/stimulus";
 // price, and the ESPP form's purchase-day market price. A price the user typed
 // is never replaced. Fields are named for the form's scope ("vest[date]").
 export default class extends Controller {
-  static targets = ["price", "hint"];
+  static targets = ["price", "hint", "lookedUp"];
   static values = {
     url: String,
     accountId: String,
@@ -15,18 +15,27 @@ export default class extends Controller {
   };
 
   // A price already there when the form is shown, as after a validation
-  // error, may be the user's, so it is kept like a typed one.
+  // error, is the user's unless the form looked it up.
   connect() {
-    if (this.priceTarget.value)
+    if (!this.priceTarget.value) return;
+
+    if (this.lookedUpTarget.value) {
+      this.hintTarget.textContent = this.foundTextValue;
+      this.hintTarget.hidden = false;
+    } else {
       this.priceTarget.dataset.vestPriceTyped = "true";
+    }
   }
 
   // The money field's own reformatting dispatches input events as well, so
-  // only one the user caused marks the price as theirs.
+  // only an input event the user caused marks the price as theirs. It
+  // dispatches no paste or beforeinput, so those always do: a paste, which
+  // the money field cancels and enters itself, and typing it converts.
   typed(event) {
-    if (!event.isTrusted) return;
+    if (event.type === "input" && !event.isTrusted) return;
 
     this.priceTarget.dataset.vestPriceTyped = "true";
+    this.lookedUpTarget.value = "";
     this.hintTarget.hidden = true;
   }
 
@@ -35,6 +44,10 @@ export default class extends Controller {
       (name) => `${this.scopeValue}[${name}]`,
     );
     if (event.type === "change" && !watched.includes(event.target.name)) return;
+    // A lookup still out for the old ticker, date, or currency is no longer
+    // wanted, whatever happens to the price after this.
+    this.lookup = (this.lookup ?? 0) + 1;
+    const lookup = this.lookup;
     if (this.#priceTyped()) return;
 
     const params = new URLSearchParams({ account_id: this.accountIdValue });
@@ -51,8 +64,12 @@ export default class extends Controller {
       return;
     }
 
-    this.lookup = (this.lookup ?? 0) + 1;
-    const lookup = this.lookup;
+    // The close shown is for the old ticker or date. Saved before the answer
+    // comes, an empty price falls back to the right day's close.
+    if (this.lookedUpTarget.value) {
+      this.#show("");
+      this.hintTarget.hidden = true;
+    }
     let close = null;
     try {
       const response = await fetch(`${this.urlValue}?${params}`, {
@@ -75,7 +92,9 @@ export default class extends Controller {
   // Announced like a typed price so the form's totals follow it; typed()
   // ignores it, as it isn't the user's.
   #show(price) {
+    delete this.priceTarget.dataset.vestPriceTyped;
     this.priceTarget.value = price;
+    this.lookedUpTarget.value = price ? "true" : "";
     this.priceTarget.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
