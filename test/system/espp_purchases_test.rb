@@ -84,7 +84,7 @@ class EsppPurchasesTest < ApplicationSystemTestCase
     visit account_path(@account, tab: "activity")
     click_on purchase.name
 
-    assert_field "espp_purchase[qty]", with: "100.0"
+    assert_field "espp_purchase[qty]", with: "100"
     assert_equal BigDecimal("2.2"), find_field("espp_purchase[market_price]").value.to_d
   end
 
