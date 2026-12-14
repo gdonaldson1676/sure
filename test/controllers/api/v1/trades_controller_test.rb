@@ -289,6 +289,23 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert_nil JSON.parse(response.body)["units_withheld"]
   end
 
+  test "the trade API shows an ESPP purchase's offering date and prices, and null on other trades" do
+    form = Trade::EsppForm.new(account: @investment_account, manual_ticker: "APIESPP", date: Date.new(2025, 3, 31), qty: "100", price: "1.87",
+                               offering_date: Date.new(2024, 10, 1), offering_price: "1.95", market_price: "2.20")
+    assert form.save, form.errors.full_messages.to_sentence
+
+    get "/api/v1/trades/#{form.entry.trade.id}", headers: api_headers(read_write_api_key)
+    assert_response :ok
+    body = JSON.parse(response.body)
+    assert_equal "2024-10-01", body["espp_offering_date"]
+    assert_equal "1.95", body["espp_offering_price"]
+    assert_equal "2.2", body["espp_market_price"]
+
+    get "/api/v1/trades/#{Trade.find(create_buy_trade("NOESPP")).id}", headers: api_headers(read_write_api_key)
+    body = JSON.parse(response.body)
+    assert_equal [ nil, nil, nil ], body.values_at("espp_offering_date", "espp_offering_price", "espp_market_price")
+  end
+
   test "a vest's sale for taxes can't be deleted on its own" do
     vest = create_api_vest(sold_qty: 10)
     sale = Trade::VestForm.parts_of(vest).third

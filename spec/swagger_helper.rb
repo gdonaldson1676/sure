@@ -1820,6 +1820,9 @@ RSpec.configure do |config|
               price: { type: :string },
               investment_activity_label: { type: :string, nullable: true },
               units_withheld: { type: :string, nullable: true, description: "For a vest (investment_activity_label Vest), the shares the stock plan kept back for its taxes, as a decimal string. They never reached the account, so qty is the shares vested less these. Null on every other trade." },
+              espp_offering_date: { type: :string, format: :date, nullable: true, description: "For an ESPP purchase (investment_activity_label ESPP), the offering start (grant) date. Read-only; set on the ESPP purchase screen. Null on every other trade." },
+              espp_offering_price: { type: :string, nullable: true, description: "For an ESPP purchase, the market price on the offering start date, as a decimal string. Read-only. Null on every other trade." },
+              espp_market_price: { type: :string, nullable: true, description: "For an ESPP purchase, the market price on the purchase date, as a decimal string; price is what the plan charged. Read-only. Null on every other trade." },
               fee: { type: :string, description: 'Fee charged on the trade, formatted like price' },
               fee_decimal: { type: :string, description: 'Fee as the exact stored, unrounded, locale-independent decimal string. A purchase fee adds to the cost and a sale fee comes off the proceeds' },
               exchange_rate: {

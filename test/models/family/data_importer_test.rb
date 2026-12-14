@@ -1818,6 +1818,69 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal 600, HoldingLot.find_by!(source_entry: trades.fetch(60)).manual_total_cost
   end
 
+  test "an ESPP purchase round-trips with its offering date and prices" do
+    import_espp(espp_export)
+
+    trade = espp_trade
+    assert_equal 100, trade.qty
+    assert_equal Date.new(2024, 10, 1), trade.espp_offering_date
+    assert_equal BigDecimal("1.95"), trade.espp_offering_price
+    assert_equal BigDecimal("2.2"), trade.espp_market_price
+  end
+
+  test "importing the same ESPP file again keeps one purchase" do
+    export = espp_export
+    session = import_espp(export, chunks: 2)
+    import_espp(export, session: session)
+
+    assert_equal 1, @family.entries.where(entryable_type: "Trade").count { |entry| entry.trade.espp? }
+  end
+
+  test "a re-import after a user edit takes the file's ESPP fields" do
+    export = espp_export
+    session = import_espp(export, chunks: 2)
+    edit = Trade::EsppForm.from_entry(espp_trade.entry)
+    edit.market_price = "2.50"
+    assert edit.save, edit.errors.full_messages.to_sentence
+
+    import_espp(export, session: session)
+
+    assert_equal BigDecimal("2.2"), espp_trade.espp_market_price
+  end
+
+  test "a re-import of a file without ESPP fields leaves a saved purchase's alone" do
+    export = espp_export
+    session = import_espp(export, chunks: 2)
+
+    import_espp(edit_trades(export) { |data| data.except!("espp_offering_date", "espp_offering_price", "espp_market_price") }, session: session)
+
+    trade = espp_trade
+    assert_equal Date.new(2024, 10, 1), trade.espp_offering_date
+    assert_equal BigDecimal("1.95"), trade.espp_offering_price
+    assert_equal BigDecimal("2.2"), trade.espp_market_price
+  end
+
+  test "a changed ESPP file updates the purchase's fields" do
+    export = espp_export
+    session = import_espp(export, chunks: 2)
+
+    import_espp(edit_trades(export) { |data| data.merge!("espp_offering_date" => "2024-09-30", "espp_market_price" => "2.4") }, session: session)
+
+    assert_equal Date.new(2024, 9, 30), espp_trade.espp_offering_date
+    assert_equal BigDecimal("2.4"), espp_trade.espp_market_price
+  end
+
+  test "a session import raises on an unusable ESPP price or date" do
+    [ { "espp_market_price" => "abc" }, { "espp_offering_price" => "-1" }, { "espp_offering_date" => "not a date" } ].each do |bad|
+      family = Family.create!(name: "ESPP Bad", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+      session = family.import_sessions.create!(expected_chunks: 1)
+
+      assert_raises(Family::DataImporter::InvalidRecordError, bad.inspect) do
+        Family::DataImporter.new(family, edit_trades(espp_export) { |data| data.merge!(bad) }, import_session: session).import!
+      end
+    end
+  end
+
   test "a vest round trip keeps its income and taxes linked, its withheld shares, and every label" do
     ndjson = vest_export(sold_qty: 10, sold_fee: 2)
 
@@ -4758,6 +4821,29 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       ndjson = nil
       Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
       ndjson
+    end
+
+    def espp_export
+      source = Family.create!(name: "ESPP Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+      account = source.accounts.create!(name: "ESPP Round Trip", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
+      form = Trade::EsppForm.new(account: account, manual_ticker: "ERT#{SecureRandom.hex(3).upcase}", date: Date.new(2025, 3, 31), qty: "100",
+                                 price: "1.87", offering_date: Date.new(2024, 10, 1), offering_price: "1.95", market_price: "2.20")
+      assert form.save, form.errors.full_messages.to_sentence
+
+      ndjson = nil
+      Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
+      ndjson
+    end
+
+    # Imports into @family, in a session of `chunks` when one is to follow.
+    def import_espp(ndjson, chunks: nil, session: nil)
+      session ||= @family.import_sessions.create!(expected_chunks: chunks) if chunks
+      Family::DataImporter.new(@family, ndjson, **({ import_session: session } if session).to_h).import!
+      session
+    end
+
+    def espp_trade
+      @family.entries.where(entryable_type: "Trade").map(&:trade).find(&:espp?)&.reload
     end
 
     def vest_export(cost_basis_method: "average", **attrs)

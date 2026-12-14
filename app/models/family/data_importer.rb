@@ -1331,6 +1331,7 @@ class Family::DataImporter
         trade.investment_activity_label = data["investment_activity_label"].presence_in(Trade::ACTIVITY_LABELS) if created
         trade.units_withheld = (data["units_withheld"].presence&.to_d if trade.vest?)
         trade.taxes_generated = data["vest_taxes_generated"] == true if trade.vest? && data.key?("vest_taxes_generated")
+        import_espp_fields(trade, data)
 
         entry ||= Entry.new(entryable: trade)
         entry.vest_write = true
@@ -1465,6 +1466,33 @@ class Family::DataImporter
     # already on the row, so the user's cost is seeded on the row now. A file
     # without one clears a cost an earlier import of this trade set. A value
     # the lot cannot hold drops the cost, not the trade.
+    # An ESPP purchase's offering date and prices, each taken from the file
+    # when it has the field, so a file from before ESPP leaves them alone. One
+    # that can't be read is dropped and counted, as a lot cost is.
+    def import_espp_fields(trade, data)
+      return unless trade.espp?
+
+      %w[espp_offering_date espp_offering_price espp_market_price].each do |field|
+        next unless data.key?(field)
+
+        raw = data[field]
+        value = espp_value(field, raw)
+        next invalid_record!("Trade", field, raw) if raw.present? && value.nil?
+
+        trade.public_send("#{field}=", value)
+      end
+    end
+
+    def espp_value(field, raw)
+      return if raw.blank?
+      return Date.iso8601(raw.to_s) if field == "espp_offering_date"
+
+      price = BigDecimal(raw.to_s, exception: false)
+      price if price&.finite? && price.positive?
+    rescue Date::Error
+      nil
+    end
+
     def import_lot_total_cost(entry, raw)
       trade = entry.trade
       # Only a buy's entry keys a lot (source_entry_id is the acquiring
