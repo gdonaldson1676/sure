@@ -34,7 +34,7 @@ class EsppPurchasesControllerTest < ActionDispatch::IntegrationTest
 
     get espp_purchase_url(purchase)
     assert_response :success
-    assert_select "[name='espp_purchase[qty]'][value='100.0']"
+    assert_select "[name='espp_purchase[qty]'][value='100']"
 
     patch espp_purchase_url(purchase), params: { espp_purchase: espp_params.merge(qty: "120") }
     assert_redirected_to account_url(@account)

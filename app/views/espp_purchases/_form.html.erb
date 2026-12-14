@@ -41,7 +41,7 @@
       <% end %>
 
       <%= form.date_field :date, label: t("espp_purchases.form.date"), required: true %>
-      <%= form.number_field :qty, label: t("espp_purchases.form.qty"), placeholder: "100", min: 0.000000000000000001, step: "any", required: true %>
+      <%= form.number_field :qty, label: t("espp_purchases.form.qty"), placeholder: "100", value: vest_qty_text(form_model.qty), min: 0.000000000000000001, step: "any", required: true %>
       <%= form.money_field :price, label: t("espp_purchases.form.price"), step: "any", precision: 10, required: true, default_currency: currency, hide_currency: true %>
       <%= form.money_field :market_price, label: t("espp_purchases.form.market_price"),
                            step: "any", precision: 10, required: true, default_currency: currency, hide_currency: true,
