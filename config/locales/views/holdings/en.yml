@@ -59,6 +59,8 @@ en:
       opening: Held before the first trade
       unknown: Unknown per unit
       per_unit: "%{amount} per unit"
+      espp_qualifies_on: "ESPP · first qualifying sale %{date}"
+      espp_qualifying: "ESPP · qualifying"
       total_cost_label: Total paid for this lot
       total_cost_hint: What the whole parcel cost when you acquired it. Deleting
         its trade removes the lot and the cost you set.

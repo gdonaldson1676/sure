@@ -38,6 +38,34 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal trade_queries.first, trade_queries.last
   end
 
+  test "an ESPP lot shows its first qualifying sale date, and other lots no tag" do
+    account, holding = espp_holding(lots: 1)
+
+    travel_to Date.new(2026, 10, 1) do
+      get holding_path(holding)
+      assert_response :success
+      assert_select "[data-lot-tag]", count: 1, text: I18n.t("holdings.lots.espp_qualifies_on", date: I18n.l(Date.new(2026, 10, 2), format: :long))
+    end
+
+    travel_to Date.new(2026, 10, 2) do
+      get holding_path(holding)
+      assert_select "[data-lot-tag]", count: 1, text: I18n.t("holdings.lots.espp_qualifying")
+    end
+    assert_equal 2, account.holding_lots.count, "the Buy lot is listed without a tag"
+  end
+
+  # Counts reads of one entry by id, as a lot reading its own trade one at a
+  # time would make; the page's trade list reads its entries together.
+  test "the lots list reads every lot's ESPP trade together" do
+    counts = [ 1, 3 ].map do |lots|
+      _, holding = espp_holding(lots: lots)
+      queries = capture_sql_queries { get holding_path(holding) }
+      queries.count { |sql| sql.match?(/FROM "entries" WHERE "entries"."id" = \$1/) }
+    end
+
+    assert_equal counts.first, counts.last
+  end
+
   test "gets holding" do
     get holding_path(@holding)
 
@@ -571,6 +599,26 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 2, account.reload.current_holdings.find_by!(security: remapped).qty
     assert_equal 10_000 - 2 * 200, account.cash_balance
   end
+
+  private
+    # An account holding one security bought once at the market and through
+    # the ESPP `lots` times, each lot from its own trade.
+    def espp_holding(lots:)
+      account = @account.family.accounts.create!(name: "ESPP #{lots}", balance: 0, cash_balance: 0, currency: "USD",
+                                                 accountable: Investment.new, cost_basis_method: "fifo")
+      security = Security.create!(ticker: "ESPP#{lots}", name: "ESPP #{lots}")
+      buy = account.entries.create!(name: "Buy", date: Date.new(2025, 1, 2), amount: 100, currency: "USD",
+                                    entryable: Trade.new(security: security, qty: 10, price: 10, currency: "USD", investment_activity_label: "Buy"))
+      HoldingLot.create!(account: account, security: security, source_entry: buy, qty: 10, unit_cost: 10, currency: "USD", acquired_on: buy.date)
+      lots.times do |i|
+        form = Trade::EsppForm.new(account: account, manual_ticker: security.ticker, date: Date.new(2025, 3, 31) + i, qty: "100",
+                                   price: "1.87", offering_date: Date.new(2024, 10, 1), offering_price: "1.95", market_price: "2.20")
+        assert form.save, form.errors.full_messages.to_sentence
+        HoldingLot.create!(account: account, security: security, source_entry: form.entry, qty: 100, unit_cost: 1.87, currency: "USD", acquired_on: form.entry.date)
+      end
+      qty = 10 + 100 * lots
+      [ account, account.holdings.create!(security: security, date: Date.current, qty: qty, price: 2, amount: 2 * qty, currency: "USD") ]
+    end
 
   private
     def assert_turbo_stream_redirect_to(url)
