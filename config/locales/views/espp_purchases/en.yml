@@ -1,7 +1,40 @@
 ---
 en:
   espp_purchases:
+    create:
+      success: ESPP purchase recorded
+    update:
+      success: ESPP purchase updated
+    destroy:
+      success: ESPP purchase deleted
+    new:
+      title: New ESPP purchase
+    show:
+      title: "%{ticker} ESPP purchase"
+      details: Details
+      settings: Settings
+      delete: Delete
+      delete_resource: ESPP purchase
+      delete_title: Delete ESPP purchase
+      delete_subtitle: Deletes the shares and returns what was paid to the account's cash. This cannot be undone.
     form:
+      ticker: Ticker symbol
+      date: Purchase date
+      qty: Shares bought
+      price: Price paid per share
+      market_price: Market price on the purchase date
+      market_price_found: The purchase-day close. Change it if your statement shows another price.
+      market_price_missing: Sure has no close for that day. Enter the price from your statement.
+      offering_date: Offering start date
+      offering_price: Market price on the offering start date
+      total_paid: Total paid
+      discount_per_share: Discount per share
+      discount_total: Discount
+      first_qualifying_sale_on: First qualifying sale
+      cash_after: Cash left in the account
+      cash_after_hint: The account's cash on the purchase date, less this purchase. Record payroll contributions to this account as deposits.
+      create: Add ESPP purchase
+      save: Save
       investment_account_required: ESPP purchases can only be added to an investment account
       security_required: A ticker is required for an ESPP purchase
       market_below_price: The market price on the purchase date can't be less than the price paid

@@ -35,9 +35,9 @@
   activity_labels = Transaction::ACTIVITY_LABELS
   entryable_type = entryable.is_a?(Trade) ? "Trade" : "Transaction"
   convert_url = entryable.is_a?(Transaction) ? convert_to_trade_transaction_path(entryable) : nil
-  # Dividend/Interest trades, and a vest and its parts (relabelled only on the
-  # vest's own form), have no dropdown.
-  read_only = (entryable.is_a?(Trade) && (%w[Dividend Interest].include?(label) || entryable.vest?)) || entry.vest_entry_id.present?
+  # Dividend/Interest trades, a vest and its parts, and an ESPP purchase
+  # (relabelled only on their own forms) have no dropdown.
+  read_only = (entryable.is_a?(Trade) && (%w[Dividend Interest].include?(label) || entryable.vest? || entryable.espp?)) || entry.vest_entry_id.present?
 %>
 
 <div class="relative"

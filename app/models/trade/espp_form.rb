@@ -29,6 +29,14 @@ class Trade::EsppForm
         market_price: trade.espp_market_price)
   end
 
+  def persisted?
+    entry&.persisted? || false
+  end
+
+  def currency
+    account&.currency
+  end
+
   def purchase_date = cast_date(date)
   def offering_start = cast_date(offering_date)
 
@@ -76,9 +84,9 @@ class Trade::EsppForm
       entry&.lock!
       purchase = entry || account.entries.new(entryable: Trade.new(security: security))
       purchase.assign_attributes(name: Trade.build_name("espp", number(qty), purchase.trade.security.ticker),
-                                 date: purchase_date, amount: total_paid, currency: account.currency)
+                                 date: purchase_date, amount: total_paid, currency: currency)
       purchase.trade.assign_attributes(
-        qty: number(qty), price: number(price), fee: 0, currency: account.currency, investment_activity_label: Trade::ESPP_LABEL,
+        qty: number(qty), price: number(price), fee: 0, currency: currency, investment_activity_label: Trade::ESPP_LABEL,
         espp_offering_date: offering_start, espp_offering_price: number(offering_price), espp_market_price: number(market_price)
       )
       purchase.vest_write = true

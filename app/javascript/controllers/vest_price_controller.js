@@ -1,8 +1,9 @@
 import { Controller } from "@hotwired/stimulus";
 
-// Shows the vest-day close in the vest form's price field once its ticker and
-// date are set, so the price is seen before the vest is saved. A price the
-// user typed is never replaced.
+// Shows the day's close in a form's price field once its ticker and date are
+// set, so the price is seen before the form is saved: the vest form's vest
+// price, and the ESPP form's purchase-day market price. A price the user typed
+// is never replaced. Fields are named for the form's scope ("vest[date]").
 export default class extends Controller {
   static targets = ["price", "hint"];
   static values = {
@@ -10,6 +11,7 @@ export default class extends Controller {
     accountId: String,
     foundText: String,
     missingText: String,
+    scope: { type: String, default: "vest" },
   };
 
   // A price already there when the form is shown, as after a validation
@@ -29,13 +31,15 @@ export default class extends Controller {
   }
 
   async refresh(event) {
-    const watched = ["vest[date]", "vest[manual_ticker]", "vest[currency]"];
+    const watched = ["date", "manual_ticker", "currency"].map(
+      (name) => `${this.scopeValue}[${name}]`,
+    );
     if (event.type === "change" && !watched.includes(event.target.name)) return;
     if (this.#priceTyped()) return;
 
     const params = new URLSearchParams({ account_id: this.accountIdValue });
     for (const name of ["date", "ticker", "manual_ticker", "currency"]) {
-      const value = this.element.elements[`vest[${name}]`]?.value;
+      const value = this.element.elements[`${this.scopeValue}[${name}]`]?.value;
       if (value) params.set(name, value);
     }
     if (

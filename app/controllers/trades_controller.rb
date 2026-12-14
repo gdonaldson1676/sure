@@ -7,6 +7,7 @@ class TradesController < ApplicationController
   def new
     @account = accessible_accounts.find_by(id: params[:account_id])
     return redirect_to new_vest_path(account_id: @account.id) if params[:type] == "vest" && @account&.investment?
+    return redirect_to new_espp_purchase_path(account_id: @account.id) if params[:type] == "espp" && @account&.investment?
 
     @model = Current.family.entries.new(
       account: @account,
@@ -20,9 +21,10 @@ class TradesController < ApplicationController
     @account = accessible_accounts.find(params[:account_id])
 
     return unless require_account_permission!(@account)
-    # The type list offers a vest, which is recorded on its own screen. A post
-    # here that skipped the redirect in #new goes there too.
+    # The type list offers a vest and an ESPP purchase, each recorded on its
+    # own screen. A post here that skipped the redirect in #new goes there too.
     return redirect_to new_vest_path(account_id: @account.id) if create_params[:type] == "vest"
+    return redirect_to new_espp_purchase_path(account_id: @account.id) if create_params[:type] == "espp"
 
     # A deposit or withdrawal also books an entry on the other account, so that
     # account needs the same write permission, as in TransfersController#create.

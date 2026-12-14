@@ -131,6 +131,7 @@ de:
       withdrawal: Entnahme
       exchange: Umtausch
       vest: Vesting
+      espp: ESPP
       other: Sonstige
     mark_recurring: Als wiederkehrend markieren
     mark_recurring_subtitle: Als wiederkehrende Transaktion verfolgen. Die Betragsabweichung wird automatisch aus den letzten 6 Monaten ähnlicher Transaktionen berechnet.
