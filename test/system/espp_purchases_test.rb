@@ -45,6 +45,28 @@ class EsppPurchasesTest < ApplicationSystemTestCase
     assert_equal 100, purchase.trade.qty
   end
 
+  test "an ESPP purchase's market price is the purchase-day close, and follows the date until typed" do
+    security = Security.create!(ticker: "ECLOSE", name: "ESPP close")
+    Security::Price.create!(security: security, date: Date.new(2025, 3, 31), price: BigDecimal("2.2"), currency: "USD")
+    Security::Price.create!(security: security, date: Date.new(2025, 3, 28), price: BigDecimal("2.1"), currency: "USD")
+    visit new_espp_purchase_path(account_id: @account.id)
+
+    fill_in I18n.t("espp_purchases.form.ticker"), with: "ECLOSE"
+    fill_in I18n.t("espp_purchases.form.date"), with: Date.new(2025, 3, 31)
+    find_field(I18n.t("espp_purchases.form.date")).send_keys(:tab)
+    assert_field "espp_purchase[market_price]", with: "2.2"
+    assert_text I18n.t("espp_purchases.form.market_price_found")
+
+    fill_in I18n.t("espp_purchases.form.date"), with: Date.new(2025, 3, 28)
+    find_field(I18n.t("espp_purchases.form.date")).send_keys(:tab)
+    assert_field "espp_purchase[market_price]", with: "2.1"
+
+    fill_in "espp_purchase[market_price]", with: "2.25"
+    fill_in I18n.t("espp_purchases.form.date"), with: Date.new(2025, 3, 31)
+    find_field(I18n.t("espp_purchases.form.date")).send_keys(:tab)
+    assert_field "espp_purchase[market_price]", with: "2.25"
+  end
+
   test "an ESPP purchase can't be relabelled from the activity list" do
     purchase = create_purchase
 

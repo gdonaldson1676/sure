@@ -45,8 +45,9 @@
       <%= form.money_field :price, label: t("espp_purchases.form.price"), step: "any", precision: 10, required: true, default_currency: currency, hide_currency: true %>
       <%= form.money_field :market_price, label: t("espp_purchases.form.market_price"),
                            step: "any", precision: 10, required: true, default_currency: currency, hide_currency: true,
-                           amount_data: ({ vest_price_target: "price", action: "input->vest-price#typed" } unless form_model.persisted?) %>
+                           amount_data: ({ vest_price_target: "price", action: "input->vest-price#typed beforeinput->vest-price#typed paste->vest-price#typed" } unless form_model.persisted?) %>
       <% unless form_model.persisted? %>
+        <%= form.hidden_field :price_looked_up, data: { vest_price_target: "lookedUp" } %>
         <p class="text-xs text-secondary" data-vest-price-target="hint" hidden></p>
       <% end %>
       <%= form.date_field :offering_date, label: t("espp_purchases.form.offering_date"), required: true %>

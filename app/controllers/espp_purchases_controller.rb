@@ -80,6 +80,6 @@ class EsppPurchasesController < ApplicationController
     end
 
     def purchase_params
-      params.require(:espp_purchase).permit(:date, :ticker, :manual_ticker, :qty, :price, :offering_date, :offering_price, :market_price)
+      params.require(:espp_purchase).permit(:date, :ticker, :manual_ticker, :qty, :price, :offering_date, :offering_price, :market_price, :price_looked_up)
     end
 end

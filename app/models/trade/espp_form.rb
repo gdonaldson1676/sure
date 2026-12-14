@@ -12,6 +12,9 @@ class Trade::EsppForm
 
   attr_accessor :account, :entry, :date, :ticker, :manual_ticker, :qty, :price,
                 :offering_date, :offering_price, :market_price
+  # Set when the market price is the close the form looked up, so the form
+  # shown again after an error keeps following the date and ticker.
+  attr_accessor :price_looked_up
 
   validates :date, :offering_date, presence: true
   validates :qty, :price, :offering_price, :market_price, numericality: { greater_than: 0 }
