@@ -2,5 +2,6 @@
 # Any branch on gdonaldson1676/sure can go here, open PR or not.
 feat/rsu-sell-to-cover-v2      # PR #5913 (contains #5903)
 feat/rsu-vest-price-v2         # RSU PR 3, vest price (no PR yet)
-build/rsu-with-6435            # build only: #6435 merged onto the RSU stack (resolves their clash)
+feat/espp-purchase             # ESPP purchases (no PR yet)
+build/rsu-with-6435            # build only: #6435 merged onto the RSU stack and ESPP (resolves their clash)
 fix/import-fee-exchange-rate   # PR #6435
