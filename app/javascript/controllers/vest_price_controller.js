@@ -82,6 +82,7 @@ export default class extends Controller {
       this.#show("");
       this.hintTarget.hidden = true;
     }
+    const started = this.priceTarget.value;
     let close = null;
     try {
       const response = await fetch(`${this.urlValue}?${params}`, {
@@ -91,8 +92,15 @@ export default class extends Controller {
     } catch {
       close = null;
     }
-    // A later lookup, or a price typed while this one was out, wins.
-    if (lookup !== this.lookup || this.#priceTyped()) return;
+    // A later lookup, or a price typed or pasted while this one was out,
+    // wins: a paste is only marked as typed once the field has handled it,
+    // which can come after this answer.
+    if (
+      lookup !== this.lookup ||
+      this.#priceTyped() ||
+      this.priceTarget.value !== started
+    )
+      return;
 
     this.#show(close ?? "");
     this.hintTarget.textContent = close
