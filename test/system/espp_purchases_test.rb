@@ -67,6 +67,35 @@ class EsppPurchasesTest < ApplicationSystemTestCase
     assert_field "espp_purchase[market_price]", with: "2.25"
   end
 
+  test "a cash lookup that fails late doesn't clear the later date's cash" do
+    visit new_espp_purchase_path(account_id: @account.id)
+    assert_selector "[data-espp-form-target='cashAfter']", exact_text: "$500.00"
+
+    # The first date's lookup stays out until the test fails it.
+    execute_script <<~JS
+      const realFetch = window.fetch;
+      window.fetch = (url, options) =>
+        String(url).includes("date=2025-04-01")
+          ? new Promise((_, reject) => { window.failLookup = () => reject(new TypeError("offline")); })
+          : realFetch(url, options);
+    JS
+    date = find_field(I18n.t("espp_purchases.form.date"))
+    date.fill_in with: Date.new(2025, 4, 1)
+    date.send_keys(:tab)
+    assert_selector "[data-espp-form-target='cashAfter']", text: /\A\z/, visible: :all
+    date.fill_in with: Date.new(2025, 3, 31)
+    date.send_keys(:tab)
+    assert_selector "[data-espp-form-target='cashAfter']", exact_text: "$500.00"
+
+    evaluate_async_script "const done = arguments[0]; window.failLookup(); setTimeout(done, 100);"
+    fill_in I18n.t("espp_purchases.form.qty"), with: 100
+    fill_in "espp_purchase[price]", with: "1.87"
+
+    assert_selector "[data-espp-form-target='cashAfter']", exact_text: "$313.00"
+    # No market price yet, so no discount to show.
+    assert_selector "[data-espp-form-target='discountPerShare']", text: /\A\z/, visible: :all
+  end
+
   test "an ESPP purchase can't be relabelled from the activity list" do
     purchase = create_purchase
 

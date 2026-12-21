@@ -19,7 +19,7 @@ class Trade::EsppForm
   validates :date, :offering_date, presence: true
   validates :qty, :price, :offering_price, :market_price, numericality: { greater_than: 0 }
   validate :account_holds_investments
-  validate :security_present, unless: :entry
+  validate :security_named, unless: :entry
   validate :market_price_at_least_price
   validate :offering_not_after_purchase
   validate :values_fit_columns
@@ -36,8 +36,10 @@ class Trade::EsppForm
     entry&.persisted? || false
   end
 
+  # A saved purchase keeps the currency it was recorded in, as a vest does. A
+  # new one is in the account's.
   def currency
-    account&.currency
+    entry&.currency || account&.currency
   end
 
   def purchase_date = cast_date(date)
@@ -47,12 +49,13 @@ class Trade::EsppForm
     stored(number(qty) * number(price))
   end
 
+  # Nil without a market price, which an imported purchase can lack.
   def discount_per_share
-    number(market_price) - number(price)
+    number(market_price) - number(price) if number(market_price).positive?
   end
 
   def discount_total
-    stored(number(qty) * discount_per_share)
+    stored(number(qty) * discount_per_share) if discount_per_share
   end
 
   def first_qualifying_sale_on
@@ -63,16 +66,17 @@ class Trade::EsppForm
 
   # The account's cash on the purchase date before this purchase, from its
   # synced balances: the payroll contributions saved for it. A saved purchase
-  # is already in that day's cash, so it is added back. Nil before the account
-  # has a balance on or before that date.
+  # is added back when the balance read is from its date or later, as it is
+  # already in that cash. Nil before the account has a balance on or before
+  # that date, and for a purchase in a currency the account no longer uses.
   def cash_before
-    return unless account && purchase_date
+    return unless account && purchase_date && currency == account.currency
 
-    cash = account.balances.where(currency: account.currency).where(date: ..purchase_date)
-                  .order(date: :desc).pick(:end_cash_balance)
+    balance_date, cash = account.balances.where(currency: currency).where(date: ..purchase_date)
+                                .order(date: :desc).pick(:date, :end_cash_balance)
     return if cash.nil?
 
-    own = entry&.persisted? && entry.date_in_database <= purchase_date ? entry.amount_in_database : 0
+    own = entry&.persisted? && entry.date_in_database <= balance_date ? entry.amount_in_database : 0
     cash + own
   end
 
@@ -83,9 +87,13 @@ class Trade::EsppForm
   def save
     return false unless valid?
 
-    Entry.transaction do
+    # The security is resolved in here, so a save that fails takes one it added
+    # with it, as Trade::CreateForm does.
+    Entry.transaction(requires_new: true) do
       entry&.lock!
-      purchase = entry || account.entries.new(entryable: Trade.new(security: security))
+      purchase = entry || new_purchase
+      raise ActiveRecord::Rollback unless purchase
+
       purchase.assign_attributes(name: Trade.build_name("espp", number(qty), purchase.trade.security.ticker),
                                  date: purchase_date, amount: total_paid, currency: currency)
       purchase.trade.assign_attributes(
@@ -98,6 +106,7 @@ class Trade::EsppForm
       purchase.mark_user_modified!
       @entry = purchase
     end
+    return false if errors.any?
 
     account.sync_later
     EntryScheduledSyncJob.schedule_for(@entry)
@@ -108,10 +117,13 @@ class Trade::EsppForm
   end
 
   private
-    def security
-      return @security if defined?(@security)
+    # Nil, with an error, when the ticker can't be read.
+    def new_purchase
+      security = Security::Resolver.from_form(ticker: ticker, manual_ticker: manual_ticker)
+      return account.entries.new(entryable: Trade.new(security: security)) if security
 
-      @security = Security::Resolver.from_form(ticker: ticker, manual_ticker: manual_ticker)
+      add_security_required
+      nil
     end
 
     # BigDecimal, so "1.87oops" isn't read as 1.87; blank or unreadable is 0,
@@ -134,8 +146,12 @@ class Trade::EsppForm
       errors.add(:base, I18n.t("espp_purchases.form.investment_account_required")) unless account&.investment?
     end
 
-    def security_present
-      errors.add(:base, I18n.t("espp_purchases.form.security_required")) unless security
+    def security_named
+      add_security_required if ticker.blank? && manual_ticker.blank?
+    end
+
+    def add_security_required
+      errors.add(:base, I18n.t("espp_purchases.form.security_required"))
     end
 
     def market_price_at_least_price

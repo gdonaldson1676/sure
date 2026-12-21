@@ -61,12 +61,12 @@
       <% { total_paid: form_model.total_paid, discount_per_share: form_model.discount_per_share, discount_total: form_model.discount_total }.each do |key, value| %>
         <div class="flex justify-between">
           <dt class="text-secondary"><%= t("espp_purchases.form.#{key}") %></dt>
-          <dd class="text-primary privacy-sensitive" data-espp-form-target="<%= key.to_s.camelize(:lower) %>"><%= format_money(Money.new(value, currency)) if shown %></dd>
+          <dd class="text-primary privacy-sensitive" data-espp-form-target="<%= key.to_s.camelize(:lower) %>"><%= format_money(Money.new(value, currency)) if shown && value %></dd>
         </div>
       <% end %>
       <div class="flex justify-between">
         <dt class="text-secondary"><%= t("espp_purchases.form.first_qualifying_sale_on") %></dt>
-        <dd class="text-primary" data-espp-form-target="firstQualifyingSaleOn"><%= l(form_model.first_qualifying_sale_on) if shown %></dd>
+        <dd class="text-primary" data-espp-form-target="firstQualifyingSaleOn"><%= l(form_model.first_qualifying_sale_on) if shown && form_model.first_qualifying_sale_on %></dd>
       </div>
       <div class="flex justify-between">
         <dt class="text-secondary"><%= t("espp_purchases.form.cash_after") %></dt>

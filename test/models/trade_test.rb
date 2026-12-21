@@ -34,7 +34,7 @@ class TradeTest < ActiveSupport::TestCase
     trade = entry.trade.reload
 
     assert_not trade.update(price: 2)
-    assert_includes trade.errors[:price], I18n.t("activerecord.errors.messages.changes_only_with_vest")
+    assert_includes trade.errors[:price], I18n.t("activerecord.errors.messages.changes_only_with_espp_purchase")
     trade.reload
     assert_not trade.update(investment_activity_label: "Buy")
     trade.reload

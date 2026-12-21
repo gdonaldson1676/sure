@@ -52,6 +52,18 @@ class EsppPurchasesControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "a purchase imported without its offering date and prices opens, to be filled in" do
+    purchase = create_purchase
+    purchase.trade.update_columns(espp_offering_date: nil, espp_offering_price: nil, espp_market_price: nil)
+
+    get espp_purchase_url(purchase)
+
+    assert_response :success
+    assert_select "[data-espp-form-target='firstQualifyingSaleOn']", text: ""
+    assert_select "[data-espp-form-target='discountPerShare']", text: ""
+    assert_select "[data-espp-form-target='totalPaid']", text: "$187.00"
+  end
+
   test "a user who can only read the account sees the purchase read-only, with no Save or Delete" do
     purchase = create_purchase
     AccountShare.create!(account: @account, user: users(:family_member), permission: "read_only", include_in_finances: true)

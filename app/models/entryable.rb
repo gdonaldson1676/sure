@@ -52,6 +52,7 @@ module Entryable
       labels = [ investment_activity_label_was, investment_activity_label ]
       return unless entry.vest_entry_id_was.present? || labels.intersect?([ Trade::VEST_LABEL, Trade::ESPP_LABEL ])
 
-      changed_attributes.each { |attribute| errors.add(attribute, :changes_only_with_vest) }
+      screen = labels.include?(Trade::ESPP_LABEL) ? :changes_only_with_espp_purchase : :changes_only_with_vest
+      changed_attributes.each { |attribute| errors.add(attribute, screen) }
     end
 end

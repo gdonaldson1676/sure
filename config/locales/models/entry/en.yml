@@ -20,3 +20,4 @@ en:
       # Trade saved without the vest (Entryable).
       messages:
         changes_only_with_vest: changes only with its vest, on the vest's own screen
+        changes_only_with_espp_purchase: changes only on the ESPP purchase's own screen

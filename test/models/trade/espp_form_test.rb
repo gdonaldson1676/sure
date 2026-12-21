@@ -65,10 +65,73 @@ class Trade::EsppFormTest < ActiveSupport::TestCase
     assert_equal 313, Trade::EsppForm.from_entry(form.entry).cash_after
   end
 
+  test "cash after a purchase dated after the latest balance doesn't add the purchase back" do
+    cash_on(Date.new(2025, 3, 28), 500)
+    form = espp_form
+    assert_equal 313, form.cash_after
+    assert form.save
+
+    assert_equal 313, Trade::EsppForm.from_entry(form.entry).cash_after
+  end
+
   test "cash after is unknown before the account has any balance on or before the purchase date" do
     cash_on(Date.new(2025, 4, 1), 500)
 
     assert_nil espp_form.cash_after
+  end
+
+  test "a purchase missing its offering date or market price has no qualifying date or discount" do
+    form = espp_form
+    assert form.save
+    form.entry.trade.update_columns(espp_offering_date: nil, espp_market_price: nil)
+
+    reopened = Trade::EsppForm.from_entry(Entry.find(form.entry.id))
+    assert_nil reopened.first_qualifying_sale_on
+    assert_nil reopened.discount_per_share
+    assert_nil reopened.discount_total
+  end
+
+  test "a refused purchase leaves no new security behind" do
+    refused = {
+      "by the form" => { market_price: "1" },
+      "by the entry" => { date: Date.new(1900, 3, 31), offering_date: Date.new(1899, 10, 1) }
+    }
+    refused.each do |by, attrs|
+      form = espp_form(manual_ticker: "ZZTYPO", **attrs)
+      assert_no_difference [ "Security.count", "Entry.count" ], "refused #{by}" do
+        assert_not form.save
+      end
+      assert form.errors.any?
+      assert_not form.persisted?
+    end
+  end
+
+  test "a purchase refused inside the caller's transaction leaves no new security behind" do
+    Entry.transaction do
+      assert_no_difference "Security.count" do
+        assert_not espp_form(manual_ticker: "ZZTYPO", date: Date.new(1900, 3, 31), offering_date: Date.new(1899, 10, 1)).save
+      end
+    end
+  end
+
+  test "a purchase needs a ticker, and one that can't be read is refused" do
+    [ { manual_ticker: " " }, { manual_ticker: nil, ticker: "|XNAS" } ].each do |attrs|
+      form = espp_form(**attrs)
+      assert_no_difference [ "Security.count", "Entry.count" ] do
+        assert_not form.save
+      end
+      assert_equal [ I18n.t("espp_purchases.form.security_required") ], form.errors[:base]
+    end
+  end
+
+  test "a purchase's trade says it changes on the purchase's screen, not a vest's" do
+    form = espp_form
+    assert form.save
+
+    trade = Trade.find(form.entry.trade.id)
+    assert_not trade.update(qty: 5)
+    assert_equal [ I18n.t("activerecord.errors.messages.changes_only_with_espp_purchase") ], trade.errors[:qty]
+    assert_no_match(/vest/i, trade.errors.full_messages.to_sentence)
   end
 
   test "editing a purchase updates its one trade" do
@@ -85,12 +148,31 @@ class Trade::EsppFormTest < ActiveSupport::TestCase
     assert_equal BigDecimal("224.4"), form.entry.amount
   end
 
-  test "the currency is always the account's" do
+  test "a new purchase is in the account's currency, and keeps it when the account's changes" do
     form = espp_form
     assert form.save
+    assert_equal "USD", form.entry.currency
+    assert_equal "USD", form.entry.trade.currency
 
-    assert_equal @account.currency, form.entry.currency
-    assert_equal @account.currency, form.entry.trade.currency
+    @account.update!(currency: "EUR")
+    edit = Trade::EsppForm.from_entry(Entry.find(form.entry.id))
+    edit.qty = "120"
+    assert edit.save, edit.errors.full_messages.to_sentence
+
+    entry = Entry.find(form.entry.id)
+    assert_equal 120, entry.trade.qty
+    assert_equal "USD", entry.currency
+    assert_equal "USD", entry.trade.currency
+    assert_equal "EUR", espp_form.currency
+  end
+
+  test "cash after is unknown for a purchase in a currency the account no longer uses" do
+    form = espp_form
+    assert form.save
+    @account.update!(currency: "EUR")
+    cash_on(Date.new(2025, 3, 31), 500)
+
+    assert_nil Trade::EsppForm.from_entry(Entry.find(form.entry.id)).cash_after
   end
 
   test "a purchase's date and amount change only through its form" do

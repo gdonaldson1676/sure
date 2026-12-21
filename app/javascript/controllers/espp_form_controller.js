@@ -33,8 +33,11 @@ export default class extends Controller {
     const total = qty * price;
 
     this.totalPaidTarget.textContent = this.#money(total);
-    this.discountPerShareTarget.textContent = this.#money(market - price);
-    this.discountTotalTarget.textContent = this.#money(qty * (market - price));
+    // No discount to show until there is a market price.
+    this.discountPerShareTarget.textContent =
+      market > 0 ? this.#money(market - price) : "";
+    this.discountTotalTarget.textContent =
+      market > 0 ? this.#money(qty * (market - price)) : "";
     this.firstQualifyingSaleOnTarget.textContent = this.#qualifyingDate();
     this.cashAfterTarget.textContent =
       this.cashBefore == null ? "" : this.#money(this.cashBefore - total);
@@ -45,25 +48,26 @@ export default class extends Controller {
 
     const date = this.#field("date")?.value;
     this.cashBefore = null;
+    this.lookup = (this.lookup ?? 0) + 1;
+    const lookup = this.lookup;
     if (date) {
       const params = new URLSearchParams({
         account_id: this.accountIdValue,
         date,
       });
       if (this.entryIdValue) params.set("entry_id", this.entryIdValue);
-      this.lookup = (this.lookup ?? 0) + 1;
-      const lookup = this.lookup;
+      let cash = null;
       try {
         const response = await fetch(`${this.cashUrlValue}?${params}`, {
           headers: { Accept: "application/json" },
         });
-        const cash = response.ok ? (await response.json()).cash_before : null;
-        // A later lookup wins.
-        if (lookup !== this.lookup) return;
-        this.cashBefore = cash == null ? null : Number.parseFloat(cash);
+        if (response.ok) cash = (await response.json()).cash_before;
       } catch {
-        this.cashBefore = null;
+        cash = null;
       }
+      // A later date, or a cleared one, wins, whether this lookup worked or not.
+      if (lookup !== this.lookup) return;
+      this.cashBefore = cash == null ? null : Number.parseFloat(cash);
     }
     this.refresh();
   }
