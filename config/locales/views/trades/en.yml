@@ -27,6 +27,7 @@ en:
       type_vest: Vest (RSU)
       type_espp: ESPP purchase
       dividend_requires_security: Security is required for dividends
+      security_required: A security (ticker) is required
       trade_requires_security: A security (ticker) is required for buy and sell trades
     trade:
       scheduled: Scheduled
