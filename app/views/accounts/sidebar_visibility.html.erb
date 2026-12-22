@@ -14,8 +14,10 @@
           <p class="text-xs font-medium text-secondary uppercase mb-1"><%= t("accounts.types_plural.#{type.underscore}", default: type) %></p>
           <div class="space-y-0.5">
             <% accounts.each do |account| %>
+              <% shown = !@hidden_account_ids.include?(account.id.to_s) %>
+              <%= hidden_field_tag "initial_sidebar_visibility[#{account.id}]", shown ? "shown" : "hidden", id: nil %>
               <label class="flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-surface-hover cursor-pointer">
-                <%= check_box_tag "shown_account_ids[]", account.id, !@hidden_account_ids.include?(account.id.to_s), id: "sidebar_show_#{account.id}", class: "checkbox checkbox--light" %>
+                <%= check_box_tag "shown_account_ids[]", account.id, shown, id: "sidebar_show_#{account.id}", class: "checkbox checkbox--light" %>
                 <span class="text-sm text-primary truncate grow"><%= account.name %></span>
                 <span class="text-sm text-secondary whitespace-nowrap privacy-sensitive"><%= format_money(account.balance_money) %></span>
               </label>

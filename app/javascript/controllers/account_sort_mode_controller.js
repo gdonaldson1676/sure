@@ -24,7 +24,7 @@ export default class extends Controller {
     this.render();
     // Handles inside collapsed groups would stay out of sight. They close
     // again when sort mode ends.
-    this.openedGroups = new Set();
+    this.openedGroups ??= new Set();
     this.handleTargets.forEach((handle) => {
       const group = handle.closest("details");
       if (group && !group.open) {

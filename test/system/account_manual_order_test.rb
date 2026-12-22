@@ -205,6 +205,50 @@ class AccountManualOrderTest < ApplicationSystemTestCase
     assert_eventually { @user.reload.manual_account_order["depository"]&.first(2) == [ plaid.id, checking.id ] }
   end
 
+  test "an account can be hidden and restored through the sidebar dialog" do
+    account = accounts(:connected)
+    row = "[data-sortable-list-target='item'][data-sortable-list-id='#{account.id}']"
+    checkbox = "sidebar_show_#{account.id}"
+    visit account_path(accounts(:depository))
+
+    within_testid("account-sidebar-tabs") do
+      assert_selector row
+      find("button[aria-label='#{I18n.t("accounts.sidebar.settings.title")}']", visible: true).click
+      click_link I18n.t("accounts.sidebar.settings.hide_accounts")
+    end
+    within "dialog[open]" do
+      uncheck checkbox
+      click_button I18n.t("accounts.sidebar_visibility.save")
+    end
+    assert_no_selector "dialog[open]"
+
+    within_testid("account-sidebar-tabs") do
+      assert_no_selector row
+      find("button[aria-label='#{I18n.t("accounts.sidebar.settings.title")}']", visible: true).click
+      click_link I18n.t("accounts.sidebar.settings.hide_accounts_count", count: 1)
+    end
+    within "dialog[open]" do
+      check checkbox
+      click_button I18n.t("accounts.sidebar_visibility.save")
+    end
+    assert_no_selector "dialog[open]"
+    within_testid("account-sidebar-tabs") { assert_selector row }
+  end
+
+  test "starting sort mode twice still restores temporarily opened groups" do
+    visit account_path(accounts(:depository))
+    open_groups_before = open_group_count
+
+    within_testid("account-sidebar-tabs") do
+      start_sort_mode
+      start_sort_mode
+      click_button I18n.t("accounts.sidebar.sort_mode.done")
+      assert_no_selector "[data-sortable-list-target='item'] button", visible: true
+    end
+
+    assert_equal open_groups_before, open_group_count
+  end
+
   test "a drag outside sort mode does not move a row" do
     checking = accounts(:depository)
     plaid = accounts(:connected)
