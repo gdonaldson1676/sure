@@ -1,10 +1,10 @@
 #!/bin/bash
 # One-time setup of Sure on Scarif. Run as truenas_admin from the folder holding
-# compose.yml, compose.override.yml, and sure-update.sh. Secrets are generated
-# here and written only to .env (mode 600); they are never printed.
+# compose.yml, compose.override.yml, sure-update.sh, and sure-restore.sh. Secrets
+# are generated here and written only to .env (mode 600); they are never printed.
 set -euo pipefail
 
-APP=/mnt/HDDs/Applications/sure
+APP=/mnt/SSDs/apps/sure
 STATE=/mnt/HDDs/Applications/sure-updater
 IMAGE=ghcr.io/gdonaldson1676/sure:my-build
 SRC=$(cd "$(dirname "$0")" && pwd)
@@ -17,7 +17,7 @@ sudo chown 1000:1000 "$APP/storage"           # the Sure image runs as 1000:1000
 sudo chown 999:999 "$APP/postgres"            # Postgres runs as 999 (see compose.override.yml)
 sudo chown truenas_admin:root "$STATE"
 sudo install -m 644 "$SRC/compose.yml" "$SRC/compose.override.yml" "$APP/"
-sudo install -m 750 -o truenas_admin -g root "$SRC/sure-update.sh" "$STATE/"
+sudo install -m 750 -o truenas_admin -g root "$SRC/sure-update.sh" "$SRC/sure-restore.sh" "$STATE/"
 # Reuse the app watchdog's Home Assistant webhook for alerts; copied on the box, never printed.
 if [ ! -f "$STATE/ha-webhook" ]; then
   (umask 077; sudo sed -n 's/^HA_WEBHOOK="\(.*\)"$/\1/p' /mnt/HDDs/Applications/app-watchdog/app-watchdog.sh > "$STATE/ha-webhook")

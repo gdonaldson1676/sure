@@ -13,8 +13,8 @@
 # State and log live OUTSIDE the dataset so a rollback doesn't erase them.
 set -uo pipefail
 
-APP=/mnt/HDDs/Applications/sure
-DS=HDDs/Applications/sure
+APP=/mnt/SSDs/apps/sure
+DS=SSDs/apps/sure
 STATE=/mnt/HDDs/Applications/sure-updater
 IMAGE=ghcr.io/gdonaldson1676/sure:my-build
 HEALTH=http://127.0.0.1:8095/up

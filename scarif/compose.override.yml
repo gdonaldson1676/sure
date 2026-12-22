@@ -1,6 +1,6 @@
 # Scarif changes on top of compose.yml (a copy of Sure's compose.example.yml).
 # My own image, and every piece of data in this folder, so one ZFS snapshot of
-# HDDs/Applications/sure captures the database, uploads, .env, and backups together.
+# SSDs/apps/sure captures the database, uploads, .env, and backups together.
 # Compose merges volumes by their path inside the container, so these replace
 # the named volumes in compose.yml.
 x-my-image: &my_image ${SURE_IMAGE:?Set SURE_IMAGE in .env}
