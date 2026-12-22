@@ -205,6 +205,23 @@ class AccountManualOrderTest < ApplicationSystemTestCase
     assert_eventually { @user.reload.manual_account_order["depository"]&.first(2) == [ plaid.id, checking.id ] }
   end
 
+  test "the sidebar settings expand and collapse the current tab's groups" do
+    visit account_path(accounts(:depository))
+    settings_label = I18n.t("accounts.sidebar.settings.title")
+
+    within_testid("account-sidebar-tabs") do
+      within("[role='tabpanel']", visible: true) do
+        find("button[aria-label='#{settings_label}']").click
+        click_button I18n.t("accounts.sidebar.expand_all")
+        assert_no_selector "[data-group-key] > details:not([open])"
+
+        find("button[aria-label='#{settings_label}']").click
+        click_button I18n.t("accounts.sidebar.collapse_all")
+        assert_no_selector "[data-group-key] > details[open]"
+      end
+    end
+  end
+
   test "an account can be hidden and restored through the sidebar dialog" do
     account = accounts(:connected)
     row = "[data-sortable-list-target='item'][data-sortable-list-id='#{account.id}']"
