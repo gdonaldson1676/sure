@@ -3983,6 +3983,15 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action=?]", toggle_archived_account_path(@account)
   end
 
+  test "a member who cannot manage an account is not offered to archive it" do
+    sign_in users(:family_member)
+
+    get accounts_url
+
+    assert_select "##{dom_id(accounts(:credit_card))}"
+    assert_select "form[action=?]", toggle_archived_account_path(accounts(:credit_card)), count: 0
+  end
+
   test "an archived account the user also hid is not counted under its sidebar group" do
     @account.update!(archived: true)
     @user.update_sidebar_hidden_account_ids([ @account.id ])
