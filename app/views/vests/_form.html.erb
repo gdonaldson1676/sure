@@ -4,7 +4,8 @@
 <% url = form_model.persisted? ? vest_path(form_model.entry) : vests_path(account_id: form_model.account.id) %>
 
 <%# A new vest also looks the vest-day close up for its price. %>
-<% form_data = { controller: "vest-form", action: "input->vest-form#refresh change->vest-form#refresh", vest_form_currency_value: form_model.currency } %>
+<% form_data = { controller: "vest-form", action: "input->vest-form#refresh change->vest-form#refresh dropdown:select->vest-form#nameTax",
+                 vest_form_currency_value: form_model.currency, vest_form_unnamed_tax_value: t("vests.entries.taxes_withheld") } %>
 <% unless form_model.persisted?
      form_data = form_data.merge(
        controller: "vest-form vest-price",
