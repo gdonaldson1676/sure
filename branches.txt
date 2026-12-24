@@ -7,3 +7,4 @@ build/next-archive-sidebar     # Build-only: full #5903 + upstream #5124, #5173,
 feat/dashboard-tile-filters   # Homepage tile filters by category and account, saved to the account (no PR yet)
 build/yahoo-retry-4252         # Upstream #4252 as is (cb9827176): retries a refused Yahoo price lookup under another browser name, waits 30 s at most
 fix/snaptrade-accounts-all-review  # The four review fixes for upstream #6044, now in that PR; goes on top of the older #6044 in build/next-archive-sidebar
+build/simplefin-redirects-6638  # Upstream #6638 as is (f7037183c): bank syncs no longer fail when SimpleFIN answers a slow request with a redirect
