@@ -136,11 +136,7 @@ pt-BR:
         title: Anéis do fluxo de caixa
         date_range: "%{start_date} a %{end_date}"
         month_picker_aria_label: Selecionar mês
-        filter_accounts: Filtrar contas (%{count})
-        filter_accounts_all: Todas as contas
         period_scope_hint: Mostra o mês que você escolher aqui — independente do período do painel no topo.
-        search_accounts: Buscar contas
-        apply: Aplicar
         no_data: Nenhum fluxo de caixa neste mês
         spent: Gasto
         of_income: de %{amount} de receita

@@ -1,9 +1,9 @@
-# A category filter over an IncomeStatement's daily expense series (the
-# dashboard's spending widget): which categories it offers, which of them are
-# checked, and what the selection resolves to.
+# A category filter over an IncomeStatement's spending (the dashboard's
+# spending and outflows widgets): which categories it offers, which of them
+# are checked, and what the selection resolves to.
 #
 # Options are listed by category group (a top-level category and its
-# subcategories): every group with spending in the given periods, plus any
+# subcategories): every group with a used category, plus any
 # group with a picked category. A group is listed whole, so a
 # parent/subcategory cascade sees every child; picking a parent covers them
 # all. Ordered like the transactions category filter, with Uncategorized
@@ -19,12 +19,13 @@ class IncomeStatement::ExpenseCategoryFilter
 
   attr_reader :options, :category_ids
 
-  # `category_ids` holds category ids and/or
+  # `used_ids` holds the ids of the categories with spending, nil standing for
+  # uncategorized spending. `category_ids` holds category ids and/or
   # Category::UNCATEGORIZED_FILTER_VALUE, already limited to the family's
   # own; nil means nothing was picked.
-  def initialize(income_statement, periods:, category_ids:)
-    @income_statement = income_statement
-    @options = build_options(periods, category_ids)
+  def initialize(family, used_ids:, category_ids:)
+    @family = family
+    @options = build_options(used_ids, category_ids)
     @category_ids = category_ids unless @options.all? { |option| option.checked && option.live }
   end
 
@@ -38,11 +39,10 @@ class IncomeStatement::ExpenseCategoryFilter
   end
 
   private
-    def build_options(periods, category_ids)
-      used_ids = periods.flat_map { |period| @income_statement.daily_expense_category_ids(period: period) }.uniq
+    def build_options(used_ids, category_ids)
       selected_ids = Array(category_ids)
 
-      categories = @income_statement.family.categories.alphabetically_by_hierarchy.to_a
+      categories = @family.categories.alphabetically_by_hierarchy.to_a
       group_of = ->(category) { category.parent_id || category.id }
       live_groups = categories.select { |c| used_ids.include?(c.id) }.map(&group_of)
       shown_groups = live_groups + categories.select { |c| selected_ids.include?(c.id) }.map(&group_of)

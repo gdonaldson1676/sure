@@ -31,7 +31,7 @@ class PagesController < ApplicationController
   # anywhere. Customize mode, the period picker and each widget's own month
   # links and filter forms carry them along, so changing one control doesn't
   # jump the other widgets back to their defaults.
-  DASHBOARD_VIEW_PARAMS = [ :start_date, :end_date, :money_flow_month, :spending_month, :spending_compare_months, :cashflow_month, { money_flow_account_ids: [], spending_category_ids: [], cashflow_account_ids: [] } ].freeze
+  DASHBOARD_VIEW_PARAMS = [ :start_date, :end_date, :money_flow_month, :spending_month, :spending_compare_months, :cashflow_month, { money_flow_account_ids: [], spending_category_ids: [], spending_account_ids: [], outflows_category_ids: [], outflows_account_ids: [], cashflow_sankey_account_ids: [], cashflow_account_ids: [] } ].freeze
 
   # How many earlier months the spending chart can overlay.
   SPENDING_COMPARE_MONTHS = (1..5).freeze
@@ -151,17 +151,22 @@ class PagesController < ApplicationController
       request.format.json? || request.media_type == "application/json"
     end
 
-    # The spending filter is carried as the widget resolved it: a selection
-    # that covers every category with spending is the unfiltered state, so it
-    # is dropped here rather than re-sent by every other control, where it
-    # would pin today's list and leave out categories another month or
-    # period adds. While the widget is hidden its ids are only checked
+    # The category filters are carried as their widgets resolved them: a
+    # selection that covers every category with spending is the unfiltered
+    # state, so it is dropped here rather than re-sent by every other control,
+    # where it would pin today's list and leave out categories another month
+    # or period adds. While a widget is hidden its ids are only checked
     # against the family's categories, so its queries still never run.
     def dashboard_view_params
       view_params = params.permit(*DASHBOARD_VIEW_PARAMS).to_h
-      if view_params.key?(:spending_category_ids)
-        category_ids = Current.user.dashboard_hidden_sections.include?("spending_trend") ? spending_trend_category_ids_param : spending_trend_filter.category_ids
-        category_ids ? view_params[:spending_category_ids] = category_ids : view_params.delete(:spending_category_ids)
+      {
+        spending_category_ids: [ "spending_trend", -> { spending_trend_filter } ],
+        outflows_category_ids: [ "outflows_donut", -> { outflows_filter } ]
+      }.each do |key, (section, filter)|
+        next unless view_params.key?(key)
+
+        category_ids = Current.user.dashboard_hidden_sections.include?(section) ? dashboard_category_ids_param(key) : filter.call.category_ids
+        category_ids ? view_params[key] = category_ids : view_params.delete(key)
       end
       compare_months = spending_trend_compare_months_param
       compare_months == SPENDING_COMPARE_MONTHS.min ? view_params.delete(:spending_compare_months) : view_params[:spending_compare_months] = compare_months.to_s
@@ -179,7 +184,13 @@ class PagesController < ApplicationController
             title: "pages.dashboard.cashflow_sankey.title",
             partial: "pages/dashboard/cashflow_sankey",
             layout: section_layout("cashflow_sankey"),
-            locals: { sankey_data: cashflow_sankey_data, period: @period },
+            locals: {
+              sankey_data: cashflow_sankey_data,
+              period: @period,
+              accounts: dashboard_income_statement.eligible_accounts,
+              account_ids: cashflow_sankey_account_ids,
+              view_params: @dashboard_view_params
+            },
             visible: @accounts.any?,
             collapsible: true
           }
@@ -212,7 +223,9 @@ class PagesController < ApplicationController
             partial: "pages/dashboard/spending_trend",
             layout: section_layout("spending_trend"),
             locals: {
-              spending_trend_data: build_spending_trend_data(dashboard_income_statement, spending_trend_month_param, spending_trend_filter),
+              spending_trend_data: build_spending_trend_data(spending_trend_statement, spending_trend_month_param, spending_trend_filter),
+              accounts: dashboard_income_statement.eligible_accounts,
+              account_ids: spending_trend_account_ids,
               view_params: @dashboard_view_params
             },
             visible: @accounts.any?,
@@ -220,14 +233,23 @@ class PagesController < ApplicationController
           }
         },
         "outflows_donut" => -> {
-          outflows_data = build_outflows_donut_data(dashboard_net_totals)
+          category_ids = outflows_filter.category_ids
+          outflows_data = build_outflows_donut_data(outflows_statement.net_category_totals(period: @period, category_ids: category_ids), category_ids)
           {
             key: "outflows_donut",
             title: "pages.dashboard.outflows_donut.title",
             partial: "pages/dashboard/outflows_donut",
             layout: section_layout("outflows_donut"),
-            locals: { outflows_data: outflows_data, period: @period },
-            visible: @accounts.any? && outflows_data[:categories].present?,
+            locals: {
+              outflows_data: outflows_data,
+              period: @period,
+              category_filter: outflows_filter,
+              accounts: dashboard_income_statement.eligible_accounts,
+              account_ids: outflows_account_ids,
+              view_params: @dashboard_view_params
+            },
+            # A filter that leaves nothing keeps the widget, so it can be undone.
+            visible: @accounts.any? && (outflows_data[:categories].present? || category_ids.present? || outflows_account_ids.present?),
             collapsible: true
           }
         },
@@ -239,7 +261,7 @@ class PagesController < ApplicationController
             partial: "pages/dashboard/cashflow_donut",
             layout: section_layout("cashflow_donut"),
             locals: {
-              cashflow_data: build_cashflow_donut_data(dashboard_month_param(:cashflow_month), dashboard_account_ids_param(:cashflow_account_ids, accounts), accounts),
+              cashflow_data: build_cashflow_donut_data(dashboard_month_param(:cashflow_month), dashboard_account_ids_param(:cashflow_account_ids, accounts)),
               accounts: accounts,
               accessible_account_ids: Current.user.accessible_accounts.pluck(:id).map(&:to_s),
               view_params: @dashboard_view_params
@@ -311,17 +333,43 @@ class PagesController < ApplicationController
       @dashboard_income_statement ||= Current.family.income_statement
     end
 
-    def dashboard_net_totals
-      @dashboard_net_totals ||= dashboard_income_statement.net_category_totals(period: @period)
+    # The statement behind a widget's account filter; nil account_ids means
+    # every eligible account.
+    def income_statement_for(account_ids)
+      return dashboard_income_statement unless account_ids
+
+      Current.family.income_statement(accounts: dashboard_income_statement.eligible_accounts.where(id: account_ids))
+    end
+
+    def cashflow_sankey_account_ids
+      dashboard_account_ids_param(:cashflow_sankey_account_ids, dashboard_income_statement.eligible_accounts)
     end
 
     def cashflow_sankey_data
+      statement = income_statement_for(cashflow_sankey_account_ids)
       build_cashflow_sankey_data(
-        dashboard_net_totals,
-        dashboard_income_statement.income_totals(period: @period),
-        dashboard_income_statement.expense_totals(period: @period),
+        statement.net_category_totals(period: @period),
+        statement.income_totals(period: @period),
+        statement.expense_totals(period: @period),
         Current.family.currency,
-        invested_total: dashboard_income_statement.invested_total(period: @period)
+        invested_total: statement.invested_total(period: @period)
+      )
+    end
+
+    def outflows_account_ids
+      dashboard_account_ids_param(:outflows_account_ids, dashboard_income_statement.eligible_accounts)
+    end
+
+    def outflows_statement
+      @outflows_statement ||= income_statement_for(outflows_account_ids)
+    end
+
+    # Memoized: the view params and the widget both read it.
+    def outflows_filter
+      @outflows_filter ||= IncomeStatement::ExpenseCategoryFilter.new(
+        Current.family,
+        used_ids: outflows_statement.expense_category_ids(period: @period),
+        category_ids: dashboard_category_ids_param(:outflows_category_ids)
       )
     end
 
@@ -573,7 +621,7 @@ class PagesController < ApplicationController
       end
     end
 
-    def build_outflows_donut_data(net_totals)
+    def build_outflows_donut_data(net_totals, category_ids)
       currency_symbol = Money::Currency.new(net_totals.currency).symbol
       total = net_totals.total_net_expense
 
@@ -584,7 +632,7 @@ class PagesController < ApplicationController
           {
             id: ct.category.id,
             name: ct.category.name,
-            filter_value: ct.category.filter_value,
+            filter_value: outflows_drilldown_value(ct.category, category_ids),
             amount: ct.total.to_f.round(2),
             currency: ct.currency,
             percentage: ct.weight.round(1),
@@ -597,6 +645,15 @@ class PagesController < ApplicationController
       { categories: categories, total: total.to_f.round(2), currency: net_totals.currency, currency_symbol: currency_symbol }
     end
 
+    # What a category's link asks the transactions list for. Naming a parent
+    # there includes all its subcategories, so a parent the filter covers only
+    # in part names its picked subcategories instead.
+    def outflows_drilldown_value(category, category_ids)
+      return category.filter_value if category_ids.nil? || category.synthetic? || category_ids.include?(category.id)
+
+      outflows_filter.options.filter_map { |option| option.category.name if option.checked && option.category.parent_id == category.id }
+    end
+
     # Two rings on one scale, read like a budget gauge with income as the
     # budget: unspent income is a muted track on the outflows ring, spending
     # beyond income is an "over" slice on the inflows ring. Either way both
@@ -605,10 +662,9 @@ class PagesController < ApplicationController
     # Like money_flow, the widget has its own month (capped at today while in
     # progress) and account filter, independent of the dashboard period.
     # nil account_ids means every eligible account.
-    def build_cashflow_donut_data(month, account_ids, eligible_accounts)
+    def build_cashflow_donut_data(month, account_ids)
       period = Period.custom(start_date: month, end_date: [ month.end_of_month, Date.current ].min)
-      statement = account_ids ? Current.family.income_statement(accounts: eligible_accounts.where(id: account_ids)) : dashboard_income_statement
-      net_totals = statement.net_category_totals(period: period)
+      net_totals = income_statement_for(account_ids).net_category_totals(period: period)
 
       total_income = net_totals.total_net_income
       total_expense = net_totals.total_net_expense
@@ -733,11 +789,11 @@ class PagesController < ApplicationController
     end
 
     # Category ids (and the uncategorized sentinel) from the family's own
-    # categories. Not narrowed to the categories with spending this month, so
-    # a selection survives switching to a month where some of it is empty.
+    # categories. Not narrowed to the categories with spending in the period,
+    # so a selection survives switching to one where some of it is empty.
     # nil means every category (the widget's default, unfiltered state).
-    def spending_trend_category_ids_param
-      ids = Array(params[:spending_category_ids]).reject(&:blank?).map(&:to_s)
+    def dashboard_category_ids_param(key)
+      ids = Array(params[key]).reject(&:blank?).map(&:to_s)
       return nil if ids.empty?
 
       ids &= [ *Current.family.categories.pluck(:id), Category::UNCATEGORIZED_FILTER_VALUE ]
@@ -764,10 +820,18 @@ class PagesController < ApplicationController
     # Memoized: the view params and the widget both read it.
     def spending_trend_filter
       @spending_trend_filter ||= IncomeStatement::ExpenseCategoryFilter.new(
-        dashboard_income_statement,
-        periods: spending_trend_periods(spending_trend_month_param),
-        category_ids: spending_trend_category_ids_param
+        Current.family,
+        used_ids: spending_trend_periods(spending_trend_month_param).flat_map { |period| spending_trend_statement.daily_expense_category_ids(period: period) }.uniq,
+        category_ids: dashboard_category_ids_param(:spending_category_ids)
       )
+    end
+
+    def spending_trend_account_ids
+      dashboard_account_ids_param(:spending_account_ids, dashboard_income_statement.eligible_accounts)
+    end
+
+    def spending_trend_statement
+      @spending_trend_statement ||= income_statement_for(spending_trend_account_ids)
     end
 
     # Cumulative daily spending for the selected month (capped at today while

@@ -24,11 +24,7 @@ fr:
         title: Anneaux de flux de trésorerie
         date_range: Du %{start_date} au %{end_date}
         month_picker_aria_label: Sélectionner un mois
-        filter_accounts: Filtrer les comptes (%{count})
-        filter_accounts_all: Tous les comptes
         period_scope_hint: Affiche le mois choisi ici, indépendamment de la période sélectionnée en haut du tableau de bord.
-        search_accounts: Rechercher un compte
-        apply: Appliquer
         no_data: Aucun flux de trésorerie pour ce mois
         spent: Dépensé
         of_income: sur %{amount} de revenus

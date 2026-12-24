@@ -93,6 +93,20 @@ class CashFlowsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "2099-01-02", response.parsed_body.dig("period", "end_date")
   end
 
+  test "narrows the graph to the picked accounts, never to one outside the user's finances" do
+    own, second = [ "Own", "Second" ].map { |name| @user.family.accounts.create!(name: name, owner: @user, currency: "USD", balance: 0, accountable: Depository.new) }
+    excluded = @user.family.accounts.create!(name: "Excluded", owner: users(:family_member), currency: "USD", balance: 0, accountable: Depository.new)
+    excluded.account_shares.create!(user: @user, permission: "read_only", include_in_finances: false)
+    { own => 12, second => 30, excluded => 900 }.each { |account, amount| create_transaction(account: account, amount: amount, date: Date.new(2024, 2, 1)) }
+    sign_in @user
+
+    { [ own.id ] => 12, [ own.id, excluded.id, "not-a-uuid" ] => 12, [ excluded.id ] => 0 }.each do |account_ids, spending|
+      get dashboard_cash_flow_path, params: @dates.merge(account_ids: account_ids)
+      assert_response :success
+      assert_equal spending, response.parsed_body.dig("sankey", "spending").to_d
+    end
+  end
+
   test "uses the impersonated browser identity without adopting API credentials" do
     target = users(:family_member)
     target.update!(preferences: { "preview_features_enabled" => true })

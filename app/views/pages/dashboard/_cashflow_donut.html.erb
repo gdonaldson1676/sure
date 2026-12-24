@@ -2,7 +2,6 @@
 <%
   pill_button_class = "inline-flex items-center gap-1.5 bg-container border border-secondary font-medium rounded-lg pl-3 pr-2 py-2 text-sm cursor-pointer text-primary hover:bg-container-inset-hover focus:outline-hidden focus:ring-0 whitespace-nowrap"
   selected_account_ids = cashflow_data[:account_ids] || accounts.map { |a| a.id.to_s }
-  all_accounts_selected = selected_account_ids.size == accounts.size
   # TransactionsController falls back to the user's full accessible-accounts
   # set (broader than this widget's eligible accounts) when account_ids is
   # absent, so the param can only be dropped when that default matches this
@@ -49,23 +48,11 @@
         <% end %>
       <% end %>
 
-      <%= render layout: "pages/dashboard/filter_popover", locals: {
-            button_text: all_accounts_selected ? t(".filter_accounts_all") : t(".filter_accounts", count: selected_account_ids.size),
-            search_label: t(".search_accounts"),
-            apply_text: t(".apply"),
-            hidden_fields: other_view_params.merge(cashflow_month: cashflow_data[:month].iso8601)
-          } do %>
-        <% accounts.each do |account| %>
-          <%= render layout: "pages/dashboard/filter_popover_option", locals: {
-                name: "cashflow_account_ids[]",
-                value: account.id,
-                checked: selected_account_ids.include?(account.id.to_s),
-                filter_name: account.name
-              } do %>
-            <span class="text-sm text-primary truncate"><%= account.name %></span>
-          <% end %>
-        <% end %>
-      <% end %>
+      <%= render "pages/dashboard/account_filter",
+            name: "cashflow_account_ids",
+            accounts: accounts,
+            selected_ids: cashflow_data[:account_ids],
+            hidden_fields: other_view_params.merge(cashflow_month: cashflow_data[:month].iso8601) %>
     </div>
   </div>
 

@@ -1517,6 +1517,124 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#spending-trend-section button", text: I18n.t("pages.dashboard.spending_trend.filter_categories", count: 1)
   end
 
+  test "dashboard spending trend account filter narrows both months and the categories it offers" do
+    account, selected_month, previous_month = spending_trend_filter_setup
+    other_account = @family.accounts.create!(name: "Spending Filter Other", currency: @family.currency, balance: 0, accountable: Depository.new)
+    food = @family.categories.create!(name: "Spending Filter Food")
+    rent = @family.categories.create!(name: "Spending Filter Rent")
+    create_transaction(account: account, name: "Food now", amount: 30, date: selected_month, category: food)
+    create_transaction(account: account, name: "Food before", amount: 20, date: previous_month, category: food)
+    create_transaction(account: other_account, name: "Rent now", amount: 500, date: selected_month, category: rent)
+    create_transaction(account: other_account, name: "Food elsewhere", amount: 7, date: previous_month, category: food)
+
+    get root_path, params: { spending_month: selected_month.iso8601, spending_account_ids: [ account.id ] }
+    assert_response :ok
+    assert_equal [ money_text(30), money_text(20) ], spending_trend_header_totals
+    assert_not_includes spending_trend_category_values, rent.id
+    assert_select "#spending-trend-section button", text: I18n.t("pages.dashboard.money_flow.filter_accounts", count: 1)
+
+    # Both filters together, each form and month link carrying the other's.
+    get root_path, params: { spending_month: selected_month.iso8601, spending_account_ids: [ other_account.id ], spending_category_ids: [ food.id ] }
+    assert_equal [ money_text(0), money_text(7) ], spending_trend_header_totals
+    assert_select "#spending-trend-section form input[type='hidden'][name='spending_account_ids[]'][value='#{other_account.id}']", count: 1
+    assert_select "#spending-trend-section form input[type='hidden'][name='spending_category_ids[]'][value='#{food.id}']", count: 1
+    link = dashboard_link_params("#spending-trend-section a[href*='spending_month=#{previous_month.iso8601}']")
+    assert_equal [ other_account.id ], link["spending_account_ids"]
+    assert_equal [ food.id ], link["spending_category_ids"]
+  end
+
+  test "dashboard outflows category filter rescales the chart without the unpicked categories" do
+    account, food, groceries, dining, taxes = outflows_filter_setup
+
+    get root_path, params: outflows_params
+    assert_response :ok
+    assert_equal({ food.id => 100.0, taxes.id => 9_000.0 }, outflows_segments.to_h { |s| [ s["id"], s["amount"] ] })
+    every_option = css_select("#outflows-donut-section input[name='outflows_category_ids[]']").map { |input| input["value"] }
+    assert_equal [ food.id, groceries.id, dining.id, taxes.id ].to_set, every_option.to_set
+
+    get root_path, params: outflows_params(outflows_category_ids: [ food.id ])
+    assert_equal [ [ food.id, 100.0, 100.0, food.name ] ], outflows_segments.map { |s| s.values_at("id", "amount", "percentage", "filter_value") }
+    assert_select "#outflows-donut-section button", text: I18n.t("pages.dashboard.spending_trend.filter_categories", count: 2)
+    # Still offered, so it can be checked again.
+    assert_select "#outflows-donut-section input[name='outflows_category_ids[]'][value='#{taxes.id}']:not([checked])"
+
+    # Every category is the unfiltered state, so nothing is pinned.
+    get root_path, params: outflows_params(outflows_category_ids: every_option)
+    assert_select "#outflows-donut-section button", text: I18n.t("pages.dashboard.spending_trend.filter_categories_all")
+    assert_select "input[type='hidden'][name='outflows_category_ids[]']", count: 0
+  end
+
+  test "dashboard outflows links list only what a partly picked category counts" do
+    account, food, groceries, _dining, _taxes = outflows_filter_setup
+
+    get root_path, params: outflows_params(outflows_category_ids: [ groceries.id ], outflows_account_ids: [ account.id ])
+
+    assert_equal [ [ food.id, 60.0, [ groceries.name ] ] ], outflows_segments.map { |s| s.values_at("id", "amount", "filter_value") }
+    link = dashboard_link_params("#outflows-donut-section a[href*='/transactions']")["q"]
+    assert_equal [ groceries.name ], link["categories"]
+    assert_equal [ account.id ], link["account_ids"]
+    assert_select "#outflows-donut-section [data-donut-chart-account-ids-value='#{[ account.id ].to_json}']"
+  end
+
+  test "dashboard outflows account filter keeps the widget when nothing is left to show" do
+    account, food, _groceries, _dining, _taxes = outflows_filter_setup
+    empty_account = @family.accounts.create!(name: "Outflows Empty", currency: @family.currency, balance: 0, accountable: Depository.new)
+
+    get root_path, params: outflows_params(outflows_account_ids: [ account.id ])
+    assert_includes outflows_segments.map { |s| s["id"] }, food.id
+
+    get root_path, params: outflows_params(outflows_account_ids: [ empty_account.id ])
+    assert_response :ok
+    assert_select "#outflows-donut-section [data-controller='donut-chart']", count: 0
+    assert_select "#outflows-donut-section input[name='outflows_account_ids[]']"
+  end
+
+  test "dashboard cashflow account filter narrows the chart and its links" do
+    account, food, _groceries, _dining, taxes = outflows_filter_setup
+    other_account = @family.accounts.create!(name: "Cashflow Other", currency: @family.currency, balance: 0, accountable: Depository.new)
+    create_transaction(account: other_account, name: "Elsewhere", amount: 40, date: outflows_month, category: food)
+
+    get root_path, params: outflows_params(cashflow_sankey_account_ids: [ other_account.id ])
+    assert_response :ok
+    chart = css_select("[data-controller='sankey-chart']").first
+    nodes = JSON.parse(chart["data-sankey-chart-data-value"])["nodes"].index_by { |node| node["id"] }
+    assert_equal 40.0, nodes.fetch("expense_#{food.id}")["value"]
+    assert_nil nodes["expense_#{taxes.id}"]
+    assert_equal [ other_account.id ].to_json, chart["data-sankey-chart-account-ids-value"]
+    # Only this widget is narrowed.
+    assert_equal 9_000.0, outflows_segments.find { |s| s["id"] == taxes.id }["amount"]
+  end
+
+  test "the outflows, spending, and cashflow filters survive every other widget's controls" do
+    account, food, _groceries, _dining, _taxes = outflows_filter_setup
+    filters = {
+      "outflows_category_ids" => [ food.id ], "outflows_account_ids" => [ account.id ],
+      "spending_account_ids" => [ account.id ], "cashflow_sankey_account_ids" => [ account.id ]
+    }
+
+    get root_path, params: outflows_params(**filters.symbolize_keys)
+
+    period_link = dashboard_link_params("a[href*='period=last_90_days']")
+    filters.each do |name, ids|
+      assert_equal ids, period_link[name]
+      # Each widget's own forms take its filter from their checkboxes; every other form carries it.
+      assert_select "#money-flow-section form input[type='hidden'][name='#{name}[]'][value='#{ids.first}']", count: 1
+      assert_select "#cashflow-donut-section form input[type='hidden'][name='#{name}[]'][value='#{ids.first}']", count: 1
+    end
+    assert_select "#cashflow-sankey-filters form input[type='hidden'][name='cashflow_sankey_account_ids[]']", count: 0
+    assert_select "#cashflow-sankey-filters form input[type='hidden'][name='outflows_category_ids[]'][value='#{food.id}']"
+  end
+
+  test "dashboard keeps the outflows filter without its queries while the widget is hidden" do
+    @user.update_dashboard_section_hidden("outflows_donut", true)
+    IncomeStatement.any_instance.expects(:expense_category_ids).never
+
+    get root_path, params: { outflows_category_ids: [ categories(:food_and_drink).id, SecureRandom.uuid ] }
+
+    assert_response :ok
+    assert_equal [ categories(:food_and_drink).id ], dashboard_link_params("a[href*='period=last_90_days']")["outflows_category_ids"]
+  end
+
   test "dashboard controls drop a spending selection that covers every category" do
     account, selected_month, previous_month = spending_trend_filter_setup
     food = @family.categories.create!(name: "Spending Filter Food")
@@ -1660,6 +1778,31 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
 
     def spending_trend_category_values
       css_select("#spending-trend-section input[name='spending_category_ids[]']").map { |input| input["value"] }
+    end
+
+    # A past month of its own, so fixture transactions stay out of the totals.
+    def outflows_month
+      14.months.ago.beginning_of_month.to_date
+    end
+
+    def outflows_params(**filters)
+      { start_date: outflows_month.iso8601, end_date: outflows_month.end_of_month.iso8601, **filters }
+    end
+
+    def outflows_filter_setup
+      account = @family.accounts.create!(name: "Outflows Filter Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
+      food = @family.categories.create!(name: "Outflows Food")
+      groceries = @family.categories.create!(name: "Outflows Groceries", parent: food)
+      dining = @family.categories.create!(name: "Outflows Dining", parent: food)
+      taxes = @family.categories.create!(name: "Outflows Taxes")
+      { groceries => 60, dining => 40, taxes => 9_000 }.each do |category, amount|
+        create_transaction(account: account, name: category.name, amount: amount, date: outflows_month + 1.day, category: category)
+      end
+      [ account, food, groceries, dining, taxes ]
+    end
+
+    def outflows_segments
+      JSON.parse(css_select("#outflows-donut-section [data-controller='donut-chart']").first["data-donut-chart-segments-value"])
     end
 
     # A dedicated account and two fully past months, so fixture transactions

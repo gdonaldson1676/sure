@@ -136,11 +136,7 @@ es:
         title: Anillos de flujo de caja
         date_range: Del %{start_date} al %{end_date}
         month_picker_aria_label: Seleccionar mes
-        filter_accounts: Filtrar cuentas (%{count})
-        filter_accounts_all: Todas las cuentas
         period_scope_hint: Muestra el mes que elijas aquí, independientemente del periodo del panel de arriba.
-        search_accounts: Buscar cuentas
-        apply: Aplicar
         no_data: No hay flujo de caja este mes
         spent: Gastado
         of_income: de %{amount} de ingresos

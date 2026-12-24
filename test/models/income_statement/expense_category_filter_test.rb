@@ -62,6 +62,6 @@ class IncomeStatement::ExpenseCategoryFilterTest < ActiveSupport::TestCase
 
   private
     def build_filter(category_ids)
-      IncomeStatement::ExpenseCategoryFilter.new(IncomeStatement.new(@family), periods: [ @period ], category_ids: category_ids)
+      IncomeStatement::ExpenseCategoryFilter.new(@family, used_ids: IncomeStatement.new(@family).daily_expense_category_ids(period: @period), category_ids: category_ids)
     end
 end
