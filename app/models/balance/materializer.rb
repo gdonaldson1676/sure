@@ -57,10 +57,19 @@ class Balance::Materializer
         account.holdings.maximum(:date),
         account.entries.excluding_pending.where(date: ..Date.current).maximum(:date)
       ].compact.max
-      return if (others - security_ids_held_on(last_day)).empty?
+      missing = others - security_ids_held_on(last_day)
+      return unless missing.any? && holding_rows_expected?(missing, by: last_day)
 
       left_behind = others - security_ids_held_on(Date.current)
       Holding::Materializer.new(account, strategy: :forward, security_ids: left_behind).materialize_holdings if left_behind.any?
+    end
+
+    # Securities without any rows are new purchases, or ones that never get a
+    # row: an interest payment is a trade of no units in an unpriced security.
+    # Only the calculator can tell them apart.
+    def holding_rows_expected?(ids, by:)
+      account.holdings.where(security_id: ids).exists? ||
+        Holding::ForwardCalculator.new(account, security_ids: ids).calculate.any? { |holding| holding.date <= by }
     end
 
     def security_ids_held_on(date)

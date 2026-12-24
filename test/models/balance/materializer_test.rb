@@ -253,6 +253,25 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal 2_500, day_two.end_balance - day_two.end_cash_balance
   end
 
+  # An interest payment is a trade of no units in a cash security that has no
+  # price, so it never has a row. That must not read as a holding left behind.
+  test "a scoped run on a holding without trades leaves the total alone when the account has an interest payment" do
+    two_priced_securities
+    @account.entries.create!(name: "Interest", date: 2.days.ago.to_date, amount: -10, currency: "USD",
+                             entryable: Trade.new(security: Security.cash_for(@account), qty: 0, price: 0, currency: "USD",
+                                                  investment_activity_label: "Interest"))
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    untraded = Security.create!(ticker: "NOTRADEX", name: "No trades")
+    @account.holdings.create!(security: untraded, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ untraded.id ]).materialize_balances
+    assert_equal 10_060, @account.reload.balance, "precondition: the holding with no trades counts"
+
+    travel 1.day
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ untraded.id ]).materialize_balances
+
+    assert_equal 10_060, @account.reload.balance
+  end
+
   # A sold-out security stays in the calculator's portfolio at qty 0, so a
   # later EUR price with no rate is still kept at 1:1. Nothing is valued at
   # that price, so no balance is wrong and none is marked.
