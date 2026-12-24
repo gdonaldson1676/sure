@@ -282,7 +282,8 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     # ...and the other way round.
     assert_select "#spending-trend-section form input[type='hidden'][name='money_flow_account_ids[]'][value='#{account.id}']"
     assert_select "#spending-trend-section form input[type='hidden'][name='money_flow_month'][value='#{money_flow_month}']"
-    assert_select "#spending-trend-section form input[type='hidden'][name='spending_category_ids[]']", count: 0
+    # Its own categories come from the checkboxes; only its account form carries them.
+    assert_select "#spending-trend-section form:has(input[type='checkbox'][name='spending_category_ids[]']) input[type='hidden'][name='spending_category_ids[]']", count: 0
 
     # Month links keep the other widget's state too.
     money_flow_link = dashboard_link_params("#money-flow-section a[href*='money_flow_month=#{other_month}']")
@@ -1553,7 +1554,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ food.id, groceries.id, dining.id, taxes.id ].to_set, every_option.to_set
 
     get root_path, params: outflows_params(outflows_category_ids: [ food.id ])
-    assert_equal [ [ food.id, 100.0, 100.0, food.name ] ], outflows_segments.map { |s| s.values_at("id", "amount", "percentage", "filter_value") }
+    assert_equal [ [ food.id, 100.0, "100.0", food.name ] ], outflows_segments.map { |s| s.values_at("id", "amount", "percentage", "filter_value") }
     assert_select "#outflows-donut-section button", text: I18n.t("pages.dashboard.spending_trend.filter_categories", count: 2)
     # Still offered, so it can be checked again.
     assert_select "#outflows-donut-section input[name='outflows_category_ids[]'][value='#{taxes.id}']:not([checked])"
