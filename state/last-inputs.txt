@@ -6,3 +6,4 @@ build/next-archive-sidebar 5166fcbde95322280853a38c210e4ccee05e3d0e
 feat/dashboard-tile-filters 813c9919873795fe82553e75081bc6606e129dd8
 build/yahoo-retry-4252 cb98271762c75a3cf67619c84ac32419bfa2fc09
 fix/snaptrade-accounts-all-review 3b53619d43228938b04d24da72dc831b8d644683
+build/simplefin-redirects-6638 f7037183c063a44d7103ac6602e8f9c3006351c2
