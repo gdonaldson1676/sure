@@ -187,6 +187,72 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal 2_000, latest.end_balance - latest.end_cash_balance
   end
 
+  # The remapped security has no price and no trade before tomorrow, so the run
+  # writes no row for it today and must not give the day a balance without it.
+  test "a scoped run on a holding whose only trade is scheduled leaves the total alone" do
+    two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    untraded, target = %w[NOTRADEX TARGETX].map { |ticker| Security.create!(ticker: ticker, name: ticker) }
+    holding = @account.holdings.create!(security: untraded, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ untraded.id ]).materialize_balances
+    assert_equal 10_050, @account.reload.balance, "precondition: the holding with no trades counts"
+
+    travel 1.day
+    create_trade(target, account: @account, qty: 1, date: Date.tomorrow, price: 50)
+    holding.remap_security!(target)
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ target.id ]).materialize_balances
+
+    assert_equal 10_050, @account.reload.balance
+  end
+
+  # With a price, the scheduled trade's security gets a zero row for today, so
+  # the day has a balance after all and it must count the others.
+  test "a scoped run on a priced holding whose only trade is scheduled counts the others" do
+    two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+
+    travel 1.day
+    target = Security.create!(ticker: "TARGETX", name: "Target")
+    Security::Price.create!(security: target, date: Date.current, price: 50)
+    create_trade(target, account: @account, qty: 1, date: Date.tomorrow, price: 50)
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ target.id ]).materialize_balances
+
+    assert_equal 10_000, @account.reload.balance
+  end
+
+  # A purchase saves its entry and queues a sync. Until that runs the security
+  # has no rows at all, but the purchase already comes out of cash.
+  test "a scoped run counts a security bought since the last sync" do
+    first, _second = two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    bought = Security.create!(ticker: "BOUGHTX", name: "Bought")
+    create_trade(bought, account: @account, qty: 5, date: Date.current, price: 100)
+
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+    assert_equal [ 7_500, 10_000 ], [ @account.reload.cash_balance, @account.balance ], "the day of the purchase"
+
+    @account.holdings.where(security: bought).delete_all
+    travel 1.day
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+    assert_equal [ 7_500, 10_000 ], [ @account.reload.cash_balance, @account.balance ], "the day after"
+  end
+
+  # The purchase has no rows, but this run and the entries reach no later day
+  # than the last rows. Rebuilding it alone would start a day without the rest.
+  test "a scoped run that rebuilds a new purchase brings the others to the same day" do
+    two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    untraded, bought = %w[NOTRADEX BOUGHTX].map { |ticker| Security.create!(ticker: ticker, name: ticker) }
+    @account.holdings.create!(security: untraded, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
+    create_trade(bought, account: @account, qty: 5, date: Date.current, price: 100)
+
+    travel 1.day
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ untraded.id ]).materialize_balances
+
+    day_two = @account.balances.find_by!(date: Date.current)
+    assert_equal 2_500, day_two.end_balance - day_two.end_cash_balance
+  end
+
   # A sold-out security stays in the calculator's portfolio at qty 0, so a
   # later EUR price with no rate is still kept at 1:1. Nothing is valued at
   # that price, so no balance is wrong and none is marked.
