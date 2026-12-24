@@ -20,11 +20,11 @@ class Balance::Materializer
       # them serialise in one lock order rather than deadlocking on each other's
       # holding rows.
       account.lock!
-      @security_ids |= security_ids_behind_today if strategy == :forward && security_ids
       @had_derived_position = derived_position?
       @had_calculated_position = calculated_position?
       clear_derived_holdings
       materialize_holdings
+      materialize_holdings_left_behind if strategy == :forward && security_ids
       calculate_balances
 
       Rails.logger.info("Persisting #{@balances.size} balances")
@@ -43,32 +43,28 @@ class Balance::Materializer
   end
 
   private
-    # A forward run scoped to some securities writes rows through today for
-    # those only, and balances sum every row on a date. If another security's
-    # rows stop before today (the last full sync was an earlier day), the total
-    # would drop it, so the run takes those securities in too. It stays a scoped
-    # run: purging stale holdings is left to a full one.
-    # A run that adds no later balance day leaves the totals as they were.
-    def security_ids_behind_today
-      return [] unless balance_past_holdings?
+    # A forward run scoped to some securities writes rows for those only, while
+    # a balance sums every row on its date. When the last day to get a balance
+    # has no row for another traded security (its rows stop on an earlier day, or
+    # it was bought since the last sync), the total would drop it, so the
+    # securities without a row for today are built too. It stays a scoped run:
+    # purging stale holdings is left to a full one.
+    # Read after this run's own rows are written, which show whether they reach
+    # a later day. A run that reaches none leaves the totals as they were.
+    def materialize_holdings_left_behind
+      others = account.trades.where(entries: { date: ..Date.current }).distinct.pluck(:security_id) - security_ids
+      last_day = [
+        account.holdings.maximum(:date),
+        account.entries.excluding_pending.where(date: ..Date.current).maximum(:date)
+      ].compact.max
+      return if (others - security_ids_held_on(last_day)).empty?
 
-      account.holdings
-        .where.not(security_id: security_ids)
-        .group(:security_id)
-        .having("MAX(holdings.date) < ?", Date.current)
-        .pluck(:security_id)
+      left_behind = others - security_ids_held_on(Date.current)
+      Holding::Materializer.new(account, strategy: :forward, security_ids: left_behind).materialize_holdings if left_behind.any?
     end
 
-    # Balances run through the latest entry or holding row. Trades in scope get
-    # a holding row for today from this run; an entry after the last rows gives a
-    # later day a balance as well.
-    def balance_past_holdings?
-      last_row = account.holdings.maximum(:date)
-      return false unless last_row
-
-      account.trades.where(security_id: security_ids).exists? ||
-        last_row >= Date.current ||
-        account.entries.excluding_pending.where(date: last_row.next_day..Date.current).exists?
+    def security_ids_held_on(date)
+      account.holdings.where(date: date).pluck(:security_id)
     end
 
     # The reverse holdings calculator works back from a provider's holdings
