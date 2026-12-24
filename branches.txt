@@ -3,3 +3,4 @@
 feat/rsu-sell-to-cover-v2      # PR #5913 (contains #5903)
 feat/rsu-vest-price-v2         # PR #6477 RSU PR 3, vest price
 feat/espp-purchase             # ESPP purchases (no PR yet)
+build/next-archive-sidebar     # Build-only: full #5903 + upstream #5124, #5173, #6044 + the #6404 picker fixes
