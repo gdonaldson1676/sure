@@ -5,3 +5,4 @@ feat/rsu-vest-price-v2         # PR #6477 RSU PR 3, vest price
 feat/espp-purchase             # ESPP purchases (no PR yet)
 build/next-archive-sidebar     # Build-only: full #5903 + upstream #5124, #5173, #6044 + the #6404 picker fixes
 feat/dashboard-tile-filters   # Homepage tile filters by category and account, saved to the account (no PR yet)
+build/yahoo-retry-4252         # Upstream #4252 as is (b5209e55d): retries a refused Yahoo price lookup under another browser name
