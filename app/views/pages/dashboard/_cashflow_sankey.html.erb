@@ -1,10 +1,6 @@
-<%# locals: (sankey_data:, period:, accounts:, account_ids:, view_params:) %>
+<%# locals: (sankey_data:, period:, accounts:, account_ids:) %>
 <div id="cashflow-sankey-filters" class="px-4 pb-4 flex justify-end">
-  <%= render "pages/dashboard/account_filter",
-        name: "cashflow_sankey_account_ids",
-        accounts: accounts,
-        selected_ids: account_ids,
-        hidden_fields: view_params.except(:cashflow_sankey_account_ids) %>
+  <%= render "pages/dashboard/account_filter", key: "cashflow_sankey_accounts", accounts: accounts, shown_ids: account_ids %>
 </div>
 <div id="cashflow-sankey-chart">
   <% if sankey_data[:links].present? %>

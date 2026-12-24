@@ -1,23 +1,9 @@
-<%# locals: (outflows_data:, period:, category_filter:, accounts:, account_ids:, view_params:) %>
-<%
-  # The other widgets' months and filters, carried through this widget's
-  # forms so changing it doesn't reset them.
-  other_view_params = view_params.except(:outflows_category_ids, :outflows_account_ids)
-%>
+<%# locals: (outflows_data:, period:, category_filter:, accounts:, account_ids:) %>
 <div id="outflows-donut-section" class="@container">
   <div class="px-4 space-y-4">
     <div class="flex flex-wrap items-center justify-end gap-2">
-      <%= render "pages/dashboard/category_filter",
-            name: "outflows_category_ids",
-            options: category_filter.options,
-            selected_count: (category_filter.selected_count if category_filter.category_ids),
-            hidden_fields: other_view_params.merge(outflows_account_ids: account_ids).compact %>
-
-      <%= render "pages/dashboard/account_filter",
-            name: "outflows_account_ids",
-            accounts: accounts,
-            selected_ids: account_ids,
-            hidden_fields: other_view_params.merge(outflows_category_ids: category_filter.category_ids).compact %>
+      <%= render "pages/dashboard/category_filter", key: "outflows_donut_categories", filter: category_filter %>
+      <%= render "pages/dashboard/account_filter", key: "outflows_donut_accounts", accounts: accounts, shown_ids: account_ids %>
     </div>
 
     <% if outflows_data[:categories].any? %>

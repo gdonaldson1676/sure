@@ -101,7 +101,6 @@ fr:
         chart_span: "%{count} derniers mois"
         date_range: Du %{start_date} au %{end_date}
         expenses: Sorties
-        filter_accounts: Filtrer les comptes (%{count})
         filter_accounts_all: Tous les comptes
         income: Entrées
         month_picker_aria_label: Sélectionner un mois
@@ -136,7 +135,6 @@ fr:
         date_range: du %{start_date} au %{end_date}
         date_range_short: "%{start_date} - %{end_day}, %{year}"
         date_range_short_single: "%{date} %{year}"
-        filter_categories: Filtrer les catégories (%{count})
         filter_categories_all: Toutes les catégories
         month_picker_aria_label: Sélectionner un mois
         no_data: Aucune dépense pour ce mois-ci

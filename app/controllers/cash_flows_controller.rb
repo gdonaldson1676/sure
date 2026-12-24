@@ -14,9 +14,8 @@ class CashFlowsController < ApplicationController
     end
 
     statement = IncomeStatement.new(Current.family, user: Current.user)
-    if params[:account_ids].is_a?(Array)
-      statement = Current.family.income_statement(accounts: statement.eligible_accounts.where(id: params[:account_ids]))
-    end
+    account_ids = DashboardFilter.new(Current.user, "cashflow_sankey_accounts").shown_ids(statement.eligible_accounts.ids)
+    statement = Current.family.income_statement(accounts: Account.where(id: account_ids)) if account_ids
     period = Period.custom(start_date: start_date, end_date: end_date)
     # Resolve reporting dates after ordinary session authentication has set Current.
     Time.use_zone(resolved_timezone) do

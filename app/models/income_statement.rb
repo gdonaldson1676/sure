@@ -243,6 +243,12 @@ class IncomeStatement
     end
   end
 
+  # The eligible accounts this statement reports on: fewer than
+  # eligible_accounts when it was given its own `accounts:`.
+  def reported_accounts
+    @accounts ? eligible_accounts.where(id: included_account_ids) : eligible_accounts
+  end
+
   # `excluding_kinds` leaves transactions of those kinds out of the monthly
   # totals before the median is taken, and `period` limits the median to the
   # months inside it. Months with no spending are left out either way. Both

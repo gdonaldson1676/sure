@@ -1,21 +1,22 @@
-<%# locals: (name:, options:, selected_count:, hidden_fields:) %>
-<%# A widget's category checklist. options are an
-    IncomeStatement::ExpenseCategoryFilter's; a nil selected_count means the
-    widget is unfiltered. %>
-<%= render layout: "pages/dashboard/filter_popover", locals: {
-      button_text: selected_count ? t("pages.dashboard.spending_trend.filter_categories", count: selected_count) : t("pages.dashboard.spending_trend.filter_categories_all"),
+<%# locals: (key:, filter:) %>
+<%# A widget's category checklist, saved as the DashboardFilter `key`. filter is
+    an IncomeStatement::ExpenseCategoryFilter. %>
+<%= render layout: "pages/dashboard/saved_filter", locals: {
+      key: key,
+      offered_ids: filter.options.map(&:value),
+      button_text: filter.hidden_count.zero? ? t("pages.dashboard.spending_trend.filter_categories_all") : t("pages.dashboard.spending_trend.categories_hidden", count: filter.hidden_count),
       search_label: t("pages.dashboard.spending_trend.search_categories"),
       apply_text: t("pages.dashboard.spending_trend.apply"),
-      hidden_fields: hidden_fields,
+      show_all: !filter.category_ids.nil?,
       list_controllers: "list-filter category-filter"
     } do %>
   <%# Same cascade as the transactions category filter: a parent is
       submitted only while all its subcategories are checked, and
       picking a parent covers its subcategories. %>
-  <% options.each do |option| %>
+  <% filter.options.each do |option| %>
     <% category = option.category %>
     <%= render layout: "pages/dashboard/filter_popover_option", locals: {
-          name: "#{name}[]",
+          name: "checked_ids[]",
           value: option.value,
           checked: option.checked,
           filter_name: category.display_name,

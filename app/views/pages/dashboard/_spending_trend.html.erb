@@ -14,9 +14,9 @@
   previous_label = data[:previous_label]
   previous_comparison_day = data[:previous_comparison_day]
   date_range_short = data[:date_range_short]
-  # The other widgets' months and filters, carried through this widget's
-  # links and form so changing it doesn't reset them.
-  other_view_params = view_params.except(:spending_month, :spending_category_ids, :spending_account_ids)
+  # The other widgets' months, carried through this widget's links so changing
+  # it doesn't reset them.
+  other_view_params = view_params.except(:spending_month)
 %>
 <div id="spending-trend-section" class="px-4 space-y-4">
   <%# Both rows wrap, so on narrow widths the controls drop below the date
@@ -43,7 +43,7 @@
           <% menu.with_item(
                variant: :link,
                text: I18n.l(month, format: :month_year).capitalize,
-               href: root_path(other_view_params.merge(spending_month: month.iso8601, spending_category_ids: data[:category_ids], spending_account_ids: account_ids).compact),
+               href: root_path(other_view_params.merge(spending_month: month.iso8601)),
                frame: "dashboard_sections",
                selected: month == data[:month],
                data: { turbo_action: "advance" }
@@ -61,7 +61,7 @@
           <% menu.with_item(
                variant: :link,
                text: t(".compare_months", count: months),
-               href: root_path(other_view_params.merge(spending_month: data[:month].iso8601, spending_compare_months: (months if months > PagesController::SPENDING_COMPARE_MONTHS.min), spending_category_ids: data[:category_ids], spending_account_ids: account_ids).compact),
+               href: root_path(other_view_params.merge(spending_month: data[:month].iso8601, spending_compare_months: (months if months > PagesController::SPENDING_COMPARE_MONTHS.min)).compact),
                frame: "dashboard_sections",
                selected: months == data[:compare_months],
                data: { turbo_action: "advance" }
@@ -69,17 +69,8 @@
         <% end %>
       <% end %>
 
-      <%= render "pages/dashboard/category_filter",
-            name: "spending_category_ids",
-            options: data[:category_options],
-            selected_count: (data[:selected_category_count] if data[:category_ids]),
-            hidden_fields: other_view_params.merge(spending_month: data[:month].iso8601, spending_account_ids: account_ids).compact %>
-
-      <%= render "pages/dashboard/account_filter",
-            name: "spending_account_ids",
-            accounts: accounts,
-            selected_ids: account_ids,
-            hidden_fields: other_view_params.merge(spending_month: data[:month].iso8601, spending_category_ids: data[:category_ids]).compact %>
+      <%= render "pages/dashboard/category_filter", key: "spending_trend_categories", filter: data[:category_filter] %>
+      <%= render "pages/dashboard/account_filter", key: "spending_trend_accounts", accounts: accounts, shown_ids: account_ids %>
     </div>
   </div>
 

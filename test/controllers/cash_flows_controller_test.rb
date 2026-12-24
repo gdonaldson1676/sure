@@ -93,17 +93,23 @@ class CashFlowsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "2099-01-02", response.parsed_body.dig("period", "end_date")
   end
 
-  test "narrows the graph to the picked accounts, never to one outside the user's finances" do
+  test "narrows the graph to the accounts the saved filter shows, in every grouping, never to one outside the user's finances" do
     own, second = [ "Own", "Second" ].map { |name| @user.family.accounts.create!(name: name, owner: @user, currency: "USD", balance: 0, accountable: Depository.new) }
     excluded = @user.family.accounts.create!(name: "Excluded", owner: users(:family_member), currency: "USD", balance: 0, accountable: Depository.new)
     excluded.account_shares.create!(user: @user, permission: "read_only", include_in_finances: false)
     { own => 12, second => 30, excluded => 900 }.each { |account, amount| create_transaction(account: account, amount: amount, date: Date.new(2024, 2, 1)) }
     sign_in @user
 
-    { [ own.id ] => 12, [ own.id, excluded.id, "not-a-uuid" ] => 12, [ excluded.id ] => 0 }.each do |account_ids, spending|
-      get dashboard_cash_flow_path, params: @dates.merge(account_ids: account_ids)
-      assert_response :success
-      assert_equal spending, response.parsed_body.dig("sankey", "spending").to_d
+    filter = DashboardFilter.new(@user, "cashflow_sankey_accounts")
+    accounts = @user.family.accounts.ids
+
+    { [ own.id ] => 12, [ own.id, excluded.id ] => 12, [ excluded.id ] => 0 }.each do |checked_ids, spending|
+      filter.update!(offered_ids: accounts, checked_ids: checked_ids)
+      IncomeStatement::CashFlowGraph::GROUPINGS.each_key do |group_by|
+        get dashboard_cash_flow_path, params: @dates.merge(group_by: group_by)
+        assert_response :success
+        assert_equal spending, response.parsed_body.dig("sankey", "spending").to_d, "#{group_by}: #{checked_ids}"
+      end
     end
   end
 

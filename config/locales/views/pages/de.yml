@@ -130,7 +130,6 @@ de:
         chart_span: Letzte %{count} Monate
         date_range: "%{start_date} bis %{end_date}"
         expenses: Ausgaben
-        filter_accounts: Konten filtern (%{count})
         filter_accounts_all: Alle Konten
         income: Einnahmen
         month_picker_aria_label: Monat wählen
@@ -147,7 +146,6 @@ de:
         compare_months:
           one: "ggü. Vormonat"
           other: "ggü. den letzten %{count} Monaten"
-        filter_categories: "Kategorien filtern (%{count})"
         filter_categories_all: "Alle Kategorien"
         search_categories: "Kategorien suchen"
         apply: "Übernehmen"

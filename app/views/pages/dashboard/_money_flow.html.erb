@@ -8,13 +8,16 @@
   # widget's selection exactly — otherwise the drill-down would silently show
   # transactions outside what these totals represent.
   drilldown_account_ids = selected_account_ids.sort == accessible_account_ids.sort ? nil : selected_account_ids
+  # With every account hidden there is nothing to list, and an empty
+  # account_ids would list everything.
+  drilldown_tag = selected_account_ids.any? ? :a : :div
   period = money_flow_data[:period]
   # At full width the chart and summary sit side by side; at single/half width
   # they stack so the chart gets the full column and the month labels don't crowd.
   stacked = col_span != "full"
-  # The other widgets' months and filters, carried through this widget's
-  # links and form so changing it doesn't reset them.
-  other_view_params = view_params.except(:money_flow_month, :money_flow_account_ids)
+  # The other widgets' months, carried through this widget's links so changing
+  # it doesn't reset them.
+  other_view_params = view_params.except(:money_flow_month)
 %>
 <div id="money-flow-section" class="@container px-4 space-y-4">
   <div class="flex flex-col @2xl:flex-row @2xl:items-start @2xl:justify-between gap-3">
@@ -36,7 +39,7 @@
           <% menu.with_item(
                variant: :link,
                text: I18n.l(month, format: :month_year).capitalize,
-               href: root_path(other_view_params.merge(money_flow_month: month.iso8601, money_flow_account_ids: money_flow_data[:account_ids]).compact),
+               href: root_path(other_view_params.merge(money_flow_month: month.iso8601)),
                frame: "dashboard_sections",
                selected: month == money_flow_data[:month],
                data: { turbo_action: "advance" }
@@ -44,11 +47,7 @@
         <% end %>
       <% end %>
 
-      <%= render "pages/dashboard/account_filter",
-            name: "money_flow_account_ids",
-            accounts: accounts,
-            selected_ids: money_flow_data[:account_ids],
-            hidden_fields: other_view_params.merge(money_flow_month: money_flow_data[:month].iso8601) %>
+      <%= render "pages/dashboard/account_filter", key: "money_flow_accounts", accounts: accounts, shown_ids: money_flow_data[:account_ids] %>
     </div>
   </div>
 
@@ -87,7 +86,8 @@
         </span>
       </div>
 
-      <%= link_to transactions_path(q: { types: [ "income" ], status: [ "confirmed" ], start_date: period.date_range.begin, end_date: period.date_range.end, account_ids: drilldown_account_ids }.compact),
+      <%= content_tag drilldown_tag,
+            href: (transactions_path(q: { types: [ "income" ], status: [ "confirmed" ], start_date: period.date_range.begin, end_date: period.date_range.end, account_ids: drilldown_account_ids }.compact) if drilldown_tag == :a),
             class: "flex items-center justify-between p-3 border border-secondary rounded-lg hover:bg-container-inset-hover transition-colors group",
             data: { turbo_frame: "_top" } do %>
         <span class="flex items-center gap-2 text-sm text-primary">
@@ -104,7 +104,8 @@
         </span>
       <% end %>
 
-      <%= link_to transactions_path(q: { types: [ "expense" ], status: [ "confirmed" ], start_date: period.date_range.begin, end_date: period.date_range.end, account_ids: drilldown_account_ids }.compact),
+      <%= content_tag drilldown_tag,
+            href: (transactions_path(q: { types: [ "expense" ], status: [ "confirmed" ], start_date: period.date_range.begin, end_date: period.date_range.end, account_ids: drilldown_account_ids }.compact) if drilldown_tag == :a),
             class: "flex items-center justify-between p-3 border border-secondary rounded-lg hover:bg-container-inset-hover transition-colors group",
             data: { turbo_frame: "_top" } do %>
         <span class="flex items-center gap-2 text-sm text-primary">
