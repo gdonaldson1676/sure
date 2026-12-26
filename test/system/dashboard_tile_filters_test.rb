@@ -34,7 +34,7 @@ class DashboardTileFiltersTest < ApplicationSystemTestCase
     end
   end
 
-  test "an account group in a widget's filter unfolds, counts, and hides all of its accounts at once" do
+  test "a widget's grouped account filter searches, counts, and hides a whole group at once" do
     user = users(:family_admin)
     checking, savings = accounts(:depository), accounts(:connected)
     sign_in user
@@ -43,6 +43,20 @@ class DashboardTileFiltersTest < ApplicationSystemTestCase
     within "#spending-trend-section" do
       click_button I18n.t("pages.dashboard.money_flow.filter_accounts_all")
       assert_no_text checking.name
+
+      # A search opens the groups with a match and hides the others.
+      find("summary", text: "Credit Cards").click
+      search = find("input[aria-label='#{I18n.t("pages.dashboard.money_flow.search_accounts")}']")
+      search.set("checking")
+      assert_text checking.name
+      assert_no_text savings.name
+      assert_no_selector "summary", text: "Credit Cards"
+
+      # Clearing it leaves open only the group that was open before.
+      search.set("")
+      assert_no_text checking.name
+      assert_selector "details[open] summary", text: "Credit Cards", count: 1
+      assert_selector "details[open]", count: 1
 
       # The name only unfolds the group.
       find("summary", text: "Cash").click
@@ -68,27 +82,5 @@ class DashboardTileFiltersTest < ApplicationSystemTestCase
     end
 
     assert_equal [ checking.id, savings.id ].sort, DashboardFilter.new(user.reload, "spending_trend_accounts").hidden_ids.sort
-  end
-
-  test "searching a grouped account filter opens the groups with a match and folds them back after" do
-    sign_in users(:family_admin)
-    visit root_path
-
-    within "#spending-trend-section" do
-      click_button I18n.t("pages.dashboard.money_flow.filter_accounts_all")
-      find("summary", text: "Credit Cards").click
-      search = find("input[aria-label='#{I18n.t("pages.dashboard.money_flow.search_accounts")}']")
-
-      search.set("checking")
-      assert_text accounts(:depository).name
-      assert_no_text accounts(:connected).name
-      assert_no_selector "summary", text: "Credit Cards"
-
-      search.set("")
-      assert_no_text accounts(:depository).name
-      # The group that was open before the search is open again.
-      assert_selector "details[open] summary", text: "Credit Cards", count: 1
-      assert_selector "details[open]", count: 1
-    end
   end
 end
