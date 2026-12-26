@@ -1,4 +1,4 @@
-<%# locals: (button_text:, search_label:, apply_text:, url:, form_data:, method: :get, show_all_text: nil, hidden_fields: {}, list_controllers: "list-filter") %>
+<%# locals: (button_text:, search_label:, apply_text:, url:, form_data:, method: :get, show_all_text: nil, hidden_fields: {}, list_controllers: "list-filter", width: "w-56") %>
 <%# A checklist filter: a form with a searchable list of options (yielded by
     the caller, one pages/dashboard/filter_popover_option each) and an Apply
     button. The dashboard's widgets save theirs (pages/dashboard/saved_filter).
@@ -14,7 +14,7 @@
      ) %>
 
   <% popover.with_custom_content do %>
-    <%= form_with url: url, method: method, data: form_data, class: "p-3 w-56 space-y-2" do %>
+    <%= form_with url: url, method: method, data: form_data, class: "p-3 #{width} space-y-2" do %>
       <% hidden_fields.each do |name, value| %>
         <% if value.is_a?(Array) %>
           <% value.each do |item| %>
