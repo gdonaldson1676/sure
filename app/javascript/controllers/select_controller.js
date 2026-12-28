@@ -1,6 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 import { autoUpdate } from "@floating-ui/dom"
 import { updateChildRowNames } from "utils/child_row_names"
+import { normalizeSearch } from "utils/normalize_search"
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -10,6 +11,11 @@ const FOCUSABLE_SELECTOR = [
   "select:not([disabled])",
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ")
+
+// Same accents, whichever way Unicode spells them.
+const asTyped = name => name.normalize("NFC").toLowerCase()
+// The name after a country's flag or a time zone's offset, as in "(+07:00) ".
+const withoutPrefix = name => name.replace(/^(\p{RI}{2}|\([+-]\d\d:\d\d\)) /u, "")
 
 export default class extends Controller {
   static targets = ["button", "menu", "input", "content", "option"]
@@ -193,7 +199,7 @@ export default class extends Controller {
   }
 
   scrollToSelected() {
-    const selected = this.menuTarget.querySelector(".bg-container-inset")
+    const selected = this.topMatch || this.menuTarget.querySelector(".bg-container-inset")
     if (!selected) return
 
     const container = this.hasContentTarget ? this.contentTarget : this.menuTarget
@@ -276,7 +282,8 @@ export default class extends Controller {
     const visibleOptions = this.visibleOptions()
 
     if (fromSearch) {
-      if (event.key === "Enter" && !event.isComposing) {
+      // Safari marks the Enter that ends an IME composition only by key code 229.
+      if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
         // Never falls through to submit the surrounding form.
         event.preventDefault()
         this.topMatch?.click()
@@ -316,7 +323,22 @@ export default class extends Controller {
 
   // Highlights the option Enter picks from the search box.
   highlightTopMatch(event) {
-    this.setTopMatch(event.target.value.trim() ? this.visibleOptions()[0] : null)
+    const query = event.target.value.trim()
+    const visible = this.visibleOptions()
+    const named = (normalize, part = name => name) => visible.find(option =>
+      this.namesOf(option).some(name => normalize(part(name)) === normalize(query)))
+    // As typed first, so "Café" still finds itself next to a "Cafe", and whole
+    // names first, so "Travel" does next to a "🇫🇷 Travel".
+    const exact = named(asTyped) || named(normalizeSearch) ||
+      named(asTyped, withoutPrefix) || named(normalizeSearch, withoutPrefix)
+    this.setTopMatch(query ? exact || visible[0] : null)
+  }
+
+  // A child option goes by its full label and by its own name.
+  namesOf(option) {
+    return [option.dataset.filterName, option.querySelector("[data-own-name]")?.textContent]
+      .filter(Boolean)
+      .map(name => name.trim())
   }
 
   setTopMatch(option) {
@@ -324,6 +346,12 @@ export default class extends Controller {
     this.topMatch = option
     this.topMatch?.classList.add("bg-container-inset-hover")
     this.topMatch?.scrollIntoView({ block: "nearest" })
+    // Focus stays in the search box, so this is how a screen reader learns of it.
+    if (option) {
+      this.searchInput?.setAttribute("aria-activedescendant", option.id)
+    } else {
+      this.searchInput?.removeAttribute("aria-activedescendant")
+    }
   }
 
   focusOption(option) {
