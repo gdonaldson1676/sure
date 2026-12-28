@@ -512,14 +512,15 @@ class Family::DataExporter
 
       # Export trades with full data. Lots are rebuilt from trades on sync, so
       # a trade carries only what the user set on its lot: the lot's total
-      # cost, and, on a sale, the trade whose lot it names to sell from. Trades
+      # cost with its currency, and, on a sale, the trade whose lot it names to
+      # sell from. Trades
       # go in the order Holding::PortfolioCache#trades replays them: by date,
       # then as entered, buys before sales entered together. An import stamps
       # entries in file order, so the file's order is the imported replay
       # order, and a named lot, which replays before its sale, is always
       # ahead of it, even when an import arrives in chunks.
-      lot_total_costs = HoldingLot.derived.joins(:account).where(accounts: { family_id: @family.id })
-        .where.not(manual_total_cost: nil).pluck(:source_entry_id, :manual_total_cost).to_h
+      costed_lots = HoldingLot.derived.joins(:account).where(accounts: { family_id: @family.id })
+        .where.not(manual_total_cost: nil).index_by(&:source_entry_id)
       vest_parts = Entry.joins(:account).where(accounts: { family_id: @family.id }, entryable_type: "Transaction")
         .where.not(vest_entry_id: nil).pluck(:vest_entry_id, :entryable_id)
         .group_by(&:first).transform_values { |pairs| pairs.map(&:last) }
@@ -554,7 +555,8 @@ class Family::DataExporter
               # trade's), the cash balance from amount_currency (the entry's),
               # which can differ from it.
               amount_currency: trade.entry.currency,
-              lot_total_cost: lot_total_costs[trade.entry.id],
+              lot_total_cost: costed_lots[trade.entry.id]&.manual_total_cost,
+              lot_total_cost_currency: costed_lots[trade.entry.id]&.manual_cost_currency,
               lot_source_trade_id: trade.lot_source_entry&.entryable_id,
               units_withheld: trade.units_withheld,
               espp_offering_date: trade.espp_offering_date,
