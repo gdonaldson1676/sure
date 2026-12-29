@@ -160,7 +160,7 @@ fi
 # 2. The data
 say "Restoring..."
 if [ $isolated = no ]; then
-  # Otherwise the hourly updater would put the newest build straight back.
+  # Otherwise the hourly updater would offer the newest build straight back.
   docker pull -q "$NEWEST" >/dev/null 2>&1
   newest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$NEWEST" 2>/dev/null)
   [ -z "$newest" ] || [ "$newest" = "$image" ] || { echo "$newest" > "$STATE/blocked" && chown truenas_admin: "$STATE/blocked" && held=yes; }
@@ -203,5 +203,5 @@ if [ $mode = test ]; then
 else
   say "DONE: Sure is back to $(local_time "$name")."
   [ $in_place = no ] || say "If this was a mistake, the state from before is in $snap"
-  [ -z "${held:-}" ] || say "This is an older version of Sure. The updater will skip the current newest build and install the next one."
+  [ -z "${held:-}" ] || say "This is an older version of Sure. The updater will skip the current newest build and offer you the next one."
 fi
